@@ -79,3 +79,38 @@ def calc_burden(vv, air_mass, mol_mass, M_air=28.97):
 
     species_mass = vv * air_mass * (mol_mass / M_air)                                                        # mass of species in each cell [kg]
     return np.sum(species_mass)                                                                              # total over every cell = global burden [kg]
+
+def calc_column(vv, air_mass, area, M_air=28.97e-3):
+    """Return (6, 48, 48) map of column amount [DU] from 3-D mixing ratio vv [mol/mol] and air mass per cell [kg] on (lev, nf, Y, X),
+    with area = surface area of each column [m^2]. 1 DU = 4.4615e-4 mol/m^2."""
+
+    species_mol = vv * air_mass / M_air                                                                      # moles of species in each cell [mol] (moles of air x mixing ratio)
+    mol_per_m2 = np.sum(species_mol, axis=0) / area                                                          # sum up each vertical column, divide by its area [mol/m^2]
+    return mol_per_m2 / 4.4615e-4                                                                            # fixed conversion to Dobson units [DU]
+
+def calc_exposure(concentration, population):
+    """Return population-weighted mean exposure [units of concentration] = sum(P * C) / sum(P), given surface concentration
+    and population maps on the same grid."""
+
+    return np.sum(population * concentration) / np.sum(population)                                           # weight each cell by the people living in it
+
+def process_atmos(delta, base, pop_file, M_species=48.0, M_air=28.97):
+    """Return dict of the four Tutorial 2 impacts from run_ctm outputs (delta = airline changes, base = baseline fields):
+    global O3 burden change [kg], mean and max column O3 change [DU], surface O3 exposure change [ppbv], surface PM2.5 exposure change [ug/m3].
+    The GC files supply 3-D O3 as mass [kg], so it is converted to a mixing ratio first to use the slide-form routines."""
+
+    air_mass = base["mean_global_air_mass"]                                                                  # air mass per cell [kg]
+    area = base["cs_area"]                                                                                   # area of each column [m^2]
+    dO3_vv = delta["mean_global_O3"] / air_mass * (M_air / M_species)                                        # change in O3 mixing ratio per cell [mol/mol]
+    with xr.open_dataset(pop_file) as ds:
+        pop = ds["pop"].values[0]                                                                            # population per cell [people] on (6, 48, 48)
+
+    dcol = calc_column(dO3_vv, air_mass, area)                                                               # change in column O3 map [DU]
+    impacts = {
+        "dO3_burden_kg": calc_burden(dO3_vv, air_mass, M_species),                                           # global O3 burden change [kg]
+        "dO3_column_mean_DU": np.sum(dcol * area) / np.sum(area),                                            # area-weighted mean column change [DU]
+        "dO3_column_max_DU": np.max(dcol),                                                                   # largest column change [DU]
+        "dO3_sfc_exposure_ppbv": calc_exposure(delta["mean_sfc_O3"] * 1e9, pop),                             # surface O3 exposure change [ppbv]
+        "dPM_sfc_exposure_ugm3": calc_exposure(delta["mean_sfc_PM"], pop),                                   # surface PM2.5 exposure change [ug/m3]
+    }
+    return impacts

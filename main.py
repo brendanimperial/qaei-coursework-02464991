@@ -6,11 +6,9 @@
 import numpy as np
 import xarray as xr
 
-from qaei_missionandemissions_helpers import (dms_to_deg, isa, calc_LTO, cruise_mission, calc_mass_end,
-                        cruise_fuel, calc_fuel_emissions, NOx_EI_BFFM2, nvPM_EI_BFFM2)
-from qaei_ADVANCEDmissionandemissions_helpers import (nvPM_EI_MEEM, load_ps_params,
-                        ps_cruise_performance, ps_cruise_fuel)
-from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission, calc_area, run_ctm, calc_burden)
+from qaei_missionandemissions_helpers import (dms_to_deg, isa, calc_LTO, cruise_mission, calc_mass_end, cruise_fuel, calc_fuel_emissions, NOx_EI_BFFM2, nvPM_EI_BFFM2)
+from qaei_ADVANCEDmissionandemissions_helpers import (nvPM_EI_MEEM, load_ps_params, ps_cruise_performance, ps_cruise_fuel)
+from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission, calc_area, run_ctm, calc_burden, calc_column, calc_exposure, process_atmos)
 
 # ---------------- Scenario ----------------
 airline = "Legacy"
@@ -200,3 +198,25 @@ dO3_burden = calc_burden(dO3_vv, air_mass, M_O3)                        # change
 print("\nO3 burden change (slide form):", dO3_burden / 1e3, "t")
 print("O3 burden change (direct mass sum):", delta["mean_global_O3"].sum() / 1e3, "t")
 print("Max change in O3 mixing ratio:", np.abs(dO3_vv).max() * 1e12, "pptv")
+
+    # Column ozone change (slide form, reuses dO3_vv from calc_burden check)
+cs_area = base["cs_area"]                                               # area of each cubed-sphere column [m^2]
+O3_vv_base = base["mean_global_O3"] / air_mass * (M_air / M_O3)         # baseline O3 mixing ratio [mol/mol]
+col_base = calc_column(O3_vv_base, air_mass, cs_area)                   # baseline column [DU]
+dcol = calc_column(dO3_vv, air_mass, cs_area)                           # change in column [DU]
+print("\nBaseline mean O3 column:", np.sum(col_base * cs_area) / cs_area.sum(), "DU")
+print("Change in mean O3 column:", np.sum(dcol * cs_area) / cs_area.sum(), "DU | max", dcol.max(), "DU")
+
+# Surface exposure changes (population-weighted)
+with xr.open_dataset("GC_Output/Population_2015_c48.nc") as ds:
+    pop = ds["pop"].values[0]                                           # population per cell [people] on (6, 48, 48)
+dO3_exp = calc_exposure(delta["mean_sfc_O3"] * 1e9, pop)               # change in surface O3 exposure [ppbv]
+dPM_exp = calc_exposure(delta["mean_sfc_PM"], pop)                     # change in surface PM2.5 exposure [ug/m3]
+print("Change in surface O3 exposure:", dO3_exp, "ppbv")
+print("Change in surface PM2.5 exposure:", dPM_exp, "ug/m3")
+
+# Processing the atmospheric response: the four Tutorial 2 impacts in one call
+impacts = process_atmos(delta, base, "GC_Output/Population_2015_c48.nc")
+print("\nTutorial 2 impacts (twice-daily LHR-BOS):")
+for name, value in impacts.items():
+    print(f"  {name}: {value:.4e}")
