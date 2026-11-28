@@ -4,7 +4,7 @@
 
 import numpy as np
 
-# Tutorial 2: dividing emissions along a track
+# Tutorial 2: dividing emissions along a track and creating the grid
 
 def calc_waypoints(start, end, N):
     """Return vector of N latitude, longitude pairs of evenly-spaced waypoints (latitude, longitude) for emissions spacing"""
@@ -38,3 +38,20 @@ def grid_mission(start, end, E_total, N, dlat=1.0, dlon=1.0):
     j = np.floor((lon_mid + 180) / dlon).astype(int)                                                         # column index of the cell holding each midpoint
     np.add.at(grid, (i, j), E_seg)                                                                           # adding each segment share to its cell (handles repeats)
     return lat_c, lon_c, grid                                                                                # grid centres [deg] and emission per cell
+
+# Tutorial 2: scaling the model response
+
+def calc_area(lat, lon):
+    """Return (n_lat, n_lon) array of grid cell areas [m^2] for a regular lat-lon grid, given cell-centre lat and lon [deg]."""
+
+    R_E = 6371e3                                                                                             # mean Earth radius [m]
+    lat = np.asarray(lat, dtype=float)                                                                       # cell-centre latitudes [deg] (accepts xarray coords)
+    lon = np.asarray(lon, dtype=float)                                                                       # cell-centre longitudes [deg]
+    dlat = np.radians(lat[1] - lat[0])                                                                       # latitude spacing [rad] (regular grid)
+    dlon = np.radians(lon[1] - lon[0])                                                                       # longitude spacing [rad] (regular grid)
+    lat_s = np.radians(lat) - dlat / 2                                                                       # southern edge of each cell row [rad]
+    lat_n = np.radians(lat) + dlat / 2                                                                       # northern edge of each cell row [rad]
+    area_row = R_E**2 * dlon * (np.sin(lat_n) - np.sin(lat_s))                                               # area of one cell in each row [m^2]
+    return np.outer(area_row, np.ones(lon.size))                                                             # same area across every longitude in a row [m^2]
+
+    

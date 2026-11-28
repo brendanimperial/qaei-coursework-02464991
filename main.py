@@ -10,7 +10,7 @@ from qaei_missionandemissions_helpers import (dms_to_deg, isa, calc_LTO, cruise_
                         cruise_fuel, calc_fuel_emissions, NOx_EI_BFFM2, nvPM_EI_BFFM2)
 from qaei_ADVANCEDmissionandemissions_helpers import (nvPM_EI_MEEM, load_ps_params,
                         ps_cruise_performance, ps_cruise_fuel)
-from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission)
+from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission, calc_area)
 
 # ---------------- Scenario ----------------
 airline = "Legacy"
@@ -158,6 +158,14 @@ print("\nWaypoints array shape:", waypoints.shape)
 print("First waypoint:", waypoints[0], "| LHR:", origin_coords)
 print("Last waypoint:", waypoints[-1], "| BOS:", destination_coords)
 
+# Gridding the mission: cruise NOx onto the 1x1 deg emissions grid (grid_mission calls calc_waypoints internally)
+N_grid = 1000                                                           # waypoints for gridding (~5 km segments, so no cells are skipped)
+lat_c, lon_c, NOx_grid = grid_mission(origin_coords, destination_coords, NOx_cruise, N_grid)   # cruise NOx per cell, per flight [kg]
+print("\nGridded NOx: total", NOx_grid.sum(), "kg | cruise NOx", NOx_cruise, "kg")
+print("Cells with emissions:", np.count_nonzero(NOx_grid))
+
+# CHECKS FOR TUTORIAL 2
+
 # Check 1: track arcs north of both endpoints
 i_max = np.argmax(waypoints[:, 0])                                      # index of most northerly waypoint
 print("Max latitude:", waypoints[i_max, 0], "deg at waypoint", i_max, "of", N_waypoints - 1)
@@ -169,13 +177,15 @@ seg = 6371e3 * np.arccos(np.clip(np.cos(lat_r[:-1]) * np.cos(lat_r[1:]) * np.cos
 print("Segment length: min", seg.min() / 1e3, "km | max", seg.max() / 1e3, "km")
 print("Sum of segments:", seg.sum() / 1e3, "km | Great-circle distance:", flight_dist_total / 1e3, "km")
 
-# Gridding the mission: cruise NOx onto the 1x1 deg emissions grid (grid_mission calls calc_waypoints internally)
-N_grid = 1000                                                           # waypoints for gridding (~5 km segments, so no cells are skipped)
-lat_c, lon_c, NOx_grid = grid_mission(origin_coords, destination_coords, NOx_cruise, N_grid)   # cruise NOx per cell, per flight [kg]
-print("\nGridded NOx: total", NOx_grid.sum(), "kg | cruise NOx", NOx_cruise, "kg")
-print("Cells with emissions:", np.count_nonzero(NOx_grid))
-
 # Check 3: footprint matches the course ATLANTIC emissions file
 with xr.open_dataset("Emissions/ATLANTIC.nc") as ds:
     ref = ds["nox"].values[0, -1] > 0                                  # cells emitting in the course file (top level)
 print("Overlap with ATLANTIC.nc:", np.count_nonzero((NOx_grid > 0) & ref), "of", np.count_nonzero(ref), "cells")
+
+# Check 4: cell areas sum to Earth's surface, and ATLANTIC.nc integrates to its simulated total
+with xr.open_dataset("Emissions/ATLANTIC.nc") as ds:
+    area = calc_area(ds["lat"], ds["lon"])                              # 1x1 deg cell areas [m^2]
+    nox_2d = np.sum(ds["nox"].values[0], axis=0)                        # sum over levels, first (only) time [kg/m2/s]
+total_nox_sim = np.sum(nox_2d * area) * 365.25 * 24 * 3600              # total simulated NOx [kg/yr]
+print("\nSum of cell areas:", area.sum(), "m^2 | 4*pi*R^2:", 4 * np.pi * 6371e3**2, "m^2")
+print("Total NOx in ATLANTIC.nc:", total_nox_sim / 1e6, "Gg/yr")
