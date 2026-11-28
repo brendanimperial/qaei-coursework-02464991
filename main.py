@@ -4,10 +4,13 @@
 
 # Importing required packages
 import numpy as np
+import xarray as xr
+
 from qaei_missionandemissions_helpers import (dms_to_deg, isa, calc_LTO, cruise_mission, calc_mass_end,
                         cruise_fuel, calc_fuel_emissions, NOx_EI_BFFM2, nvPM_EI_BFFM2)
 from qaei_ADVANCEDmissionandemissions_helpers import (nvPM_EI_MEEM, load_ps_params,
                         ps_cruise_performance, ps_cruise_fuel)
+from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission)
 
 # ---------------- Scenario ----------------
 airline = "Legacy"
@@ -139,3 +142,40 @@ for label, m_end in [("PS-table mass", mass_end_PS), ("Data-card mass", mass_end
           f"start mass = {m_end + fuel_PS:.0f} kg | mean fuel flow per engine = "
           f"{fuel_PS / time_PS / n_engines:.4f} kg/s")
 print("  Basic (Breguet, L/D = 20, eta = 0.3):", fuel_cruise, "kg")
+
+# ---------------- Tutorial 2 ----------------
+
+
+
+
+
+# CHECKS FOR TUTORIAL 2
+
+# Dividing the mission up along a track: great-circle waypoints
+N_waypoints = 100                                                       # number of waypoints (incl. both endpoints)
+waypoints = calc_waypoints(origin_coords, destination_coords, N_waypoints)   # (N, 2) array of (lat, lon) [deg]
+print("\nWaypoints array shape:", waypoints.shape)
+print("First waypoint:", waypoints[0], "| LHR:", origin_coords)
+print("Last waypoint:", waypoints[-1], "| BOS:", destination_coords)
+
+# Check 1: track arcs north of both endpoints
+i_max = np.argmax(waypoints[:, 0])                                      # index of most northerly waypoint
+print("Max latitude:", waypoints[i_max, 0], "deg at waypoint", i_max, "of", N_waypoints - 1)
+
+# Check 2: segment lengths are equal and sum to the great-circle distance
+lat_r, lon_r = np.radians(waypoints[:, 0]), np.radians(waypoints[:, 1])      # [rad]
+seg = 6371e3 * np.arccos(np.clip(np.cos(lat_r[:-1]) * np.cos(lat_r[1:]) * np.cos(lon_r[:-1] - lon_r[1:])
+                                 + np.sin(lat_r[:-1]) * np.sin(lat_r[1:]), -1, 1))   # segment lengths [m]
+print("Segment length: min", seg.min() / 1e3, "km | max", seg.max() / 1e3, "km")
+print("Sum of segments:", seg.sum() / 1e3, "km | Great-circle distance:", flight_dist_total / 1e3, "km")
+
+# Gridding the mission: cruise NOx onto the 1x1 deg emissions grid (grid_mission calls calc_waypoints internally)
+N_grid = 1000                                                           # waypoints for gridding (~5 km segments, so no cells are skipped)
+lat_c, lon_c, NOx_grid = grid_mission(origin_coords, destination_coords, NOx_cruise, N_grid)   # cruise NOx per cell, per flight [kg]
+print("\nGridded NOx: total", NOx_grid.sum(), "kg | cruise NOx", NOx_cruise, "kg")
+print("Cells with emissions:", np.count_nonzero(NOx_grid))
+
+# Check 3: footprint matches the course ATLANTIC emissions file
+with xr.open_dataset("Emissions/ATLANTIC.nc") as ds:
+    ref = ds["nox"].values[0, -1] > 0                                  # cells emitting in the course file (top level)
+print("Overlap with ATLANTIC.nc:", np.count_nonzero((NOx_grid > 0) & ref), "of", np.count_nonzero(ref), "cells")
