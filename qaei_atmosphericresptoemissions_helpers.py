@@ -3,6 +3,7 @@
 # Import into main.py with: from  qaei_atmosphericresptoemissions_helpers import ...
 
 import numpy as np
+import xarray as xr
 
 # Tutorial 2: dividing emissions along a track and creating the grid
 
@@ -39,7 +40,7 @@ def grid_mission(start, end, E_total, N, dlat=1.0, dlon=1.0):
     np.add.at(grid, (i, j), E_seg)                                                                           # adding each segment share to its cell (handles repeats)
     return lat_c, lon_c, grid                                                                                # grid centres [deg] and emission per cell
 
-# Tutorial 2: scaling the model response
+# Tutorial 2: scaling the model response and running ctm
 
 def calc_area(lat, lon):
     """Return (n_lat, n_lon) array of grid cell areas [m^2] for a regular lat-lon grid, given cell-centre lat and lon [deg]."""
@@ -54,4 +55,27 @@ def calc_area(lat, lon):
     area_row = R_E**2 * dlon * (np.sin(lat_n) - np.sin(lat_s))                                               # area of one cell in each row [m^2]
     return np.outer(area_row, np.ones(lon.size))                                                             # same area across every longitude in a row [m^2]
 
-    
+def run_ctm(emis_file, gc_pert_file, gc_base_file, nox_annual):
+    """Stand-in for running the CTM: load the pre-run GEOS-Chem outputs and linearly scale the response to the airline.
+    emis_file = emissions file the CTM was run with (.nc, nox in kg/m2/s), gc_pert_file / gc_base_file = GC outputs with / without
+    that perturbation (.npz), nox_annual = airline NOx emitted per year [kg/yr].
+    Returns (scale [-], dict of scaled changes (perturbed - base) for every GC field, dict of base fields)."""
+
+    with xr.open_dataset(emis_file) as ds:
+        area = calc_area(ds["lat"], ds["lon"])                                                               # 1x1 deg cell areas [m^2] (CODE FROM T2)
+        nox_2d = np.sum(ds["nox"].values[0], axis=0)                                                         # sum over levels [kg/m2/s] (CODE FROM T2)
+    nox_sim = np.sum(nox_2d * area) * 365.25 * 24 * 3600                                                     # total NOx the CTM was run with [kg/yr] (CODE FROM T2)
+    scale = nox_annual / nox_sim                                                                             # finding a linear scaling factor for the NOxemissions
+
+    pert = np.load(gc_pert_file)                                                                             # GC output with the perturbation
+    base = np.load(gc_base_file)                                                                             # GC output without the perturbation
+    delta = {k: scale * (pert[k] - base[k]) for k in base.files}                                             # scaled change in every field
+    base = {k: base[k] for k in base.files}                                                                  # copy base fields out of the npz file
+    return scale, delta, base
+
+def calc_burden(vv, air_mass, mol_mass, M_air=28.97):
+    """Return the total global burden [kg] of a species from its mixing ratio vv [mol/mol] and the air mass in each cell [kg],
+    given the species molar mass mol_mass [g/mol]. Burden = sum over all cells of vv * air_mass * (mol_mass / M_air)."""
+
+    species_mass = vv * air_mass * (mol_mass / M_air)                                                        # mass of species in each cell [kg]
+    return np.sum(species_mass)                                                                              # total over every cell = global burden [kg]

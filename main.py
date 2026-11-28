@@ -10,7 +10,7 @@ from qaei_missionandemissions_helpers import (dms_to_deg, isa, calc_LTO, cruise_
                         cruise_fuel, calc_fuel_emissions, NOx_EI_BFFM2, nvPM_EI_BFFM2)
 from qaei_ADVANCEDmissionandemissions_helpers import (nvPM_EI_MEEM, load_ps_params,
                         ps_cruise_performance, ps_cruise_fuel)
-from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission, calc_area)
+from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission, calc_area, run_ctm, calc_burden)
 
 # ---------------- Scenario ----------------
 airline = "Legacy"
@@ -143,13 +143,7 @@ for label, m_end in [("PS-table mass", mass_end_PS), ("Data-card mass", mass_end
           f"{fuel_PS / time_PS / n_engines:.4f} kg/s")
 print("  Basic (Breguet, L/D = 20, eta = 0.3):", fuel_cruise, "kg")
 
-# ---------------- Tutorial 2 ----------------
-
-
-
-
-
-# CHECKS FOR TUTORIAL 2
+# ---------------- Tutorial 2 ---------------- (and associated checks, to be cleaned later!)
 
 # Dividing the mission up along a track: great-circle waypoints
 N_waypoints = 100                                                       # number of waypoints (incl. both endpoints)
@@ -157,14 +151,6 @@ waypoints = calc_waypoints(origin_coords, destination_coords, N_waypoints)   # (
 print("\nWaypoints array shape:", waypoints.shape)
 print("First waypoint:", waypoints[0], "| LHR:", origin_coords)
 print("Last waypoint:", waypoints[-1], "| BOS:", destination_coords)
-
-# Gridding the mission: cruise NOx onto the 1x1 deg emissions grid (grid_mission calls calc_waypoints internally)
-N_grid = 1000                                                           # waypoints for gridding (~5 km segments, so no cells are skipped)
-lat_c, lon_c, NOx_grid = grid_mission(origin_coords, destination_coords, NOx_cruise, N_grid)   # cruise NOx per cell, per flight [kg]
-print("\nGridded NOx: total", NOx_grid.sum(), "kg | cruise NOx", NOx_cruise, "kg")
-print("Cells with emissions:", np.count_nonzero(NOx_grid))
-
-# CHECKS FOR TUTORIAL 2
 
 # Check 1: track arcs north of both endpoints
 i_max = np.argmax(waypoints[:, 0])                                      # index of most northerly waypoint
@@ -176,6 +162,12 @@ seg = 6371e3 * np.arccos(np.clip(np.cos(lat_r[:-1]) * np.cos(lat_r[1:]) * np.cos
                                  + np.sin(lat_r[:-1]) * np.sin(lat_r[1:]), -1, 1))   # segment lengths [m]
 print("Segment length: min", seg.min() / 1e3, "km | max", seg.max() / 1e3, "km")
 print("Sum of segments:", seg.sum() / 1e3, "km | Great-circle distance:", flight_dist_total / 1e3, "km")
+
+# Gridding the mission: cruise NOx onto the 1x1 deg emissions grid (grid_mission calls calc_waypoints internally)
+N_grid = 1000                                                           # waypoints for gridding (~5 km segments, so no cells are skipped)
+lat_c, lon_c, NOx_grid = grid_mission(origin_coords, destination_coords, NOx_cruise, N_grid)   # cruise NOx per cell, per flight [kg]
+print("\nGridded NOx: total", NOx_grid.sum(), "kg | cruise NOx", NOx_cruise, "kg")
+print("Cells with emissions:", np.count_nonzero(NOx_grid))
 
 # Check 3: footprint matches the course ATLANTIC emissions file
 with xr.open_dataset("Emissions/ATLANTIC.nc") as ds:
@@ -189,3 +181,22 @@ with xr.open_dataset("Emissions/ATLANTIC.nc") as ds:
 total_nox_sim = np.sum(nox_2d * area) * 365.25 * 24 * 3600              # total simulated NOx [kg/yr]
 print("\nSum of cell areas:", area.sum(), "m^2 | 4*pi*R^2:", 4 * np.pi * 6371e3**2, "m^2")
 print("Total NOx in ATLANTIC.nc:", total_nox_sim / 1e6, "Gg/yr")
+
+# Running the CTM (basic: linear scaling of pre-run GEOS-Chem response)
+NOx_flight = NOx_LTO_tot / 1e3 + NOx_cruise                             # whole-flight NOx, LTO + cruise [kg]
+NOx_annual = NOx_flight * flights_per_day * days_per_year              # airline NOx per year [kg/yr]
+scale, delta, base = run_ctm("Emissions/ATLANTIC.nc", "GC_Output/atlantic_data_v2.npz",
+                             "GC_Output/base_data_v2.npz", NOx_annual)
+print("\nNOx per flight:", NOx_flight, "kg | per year:", NOx_annual / 1e3, "t/yr")
+print("Scale factor:", scale)
+print("Change in air mass (should be 0):", np.abs(delta["mean_global_air_mass"]).max())
+print("Change in global O3 mass:", delta["mean_global_O3"].sum() / 1e3, "t")
+
+# Ozone burden change (slide form): rebuild 3-D vv from the O3 mass supplied, then calc_burden
+M_O3, M_air = 48.0, 28.97                                               # molar masses [g/mol]
+air_mass = base["mean_global_air_mass"]                                 # air mass per cell [kg]
+dO3_vv = delta["mean_global_O3"] / air_mass * (M_air / M_O3)            # change in O3 mixing ratio per cell [mol/mol]
+dO3_burden = calc_burden(dO3_vv, air_mass, M_O3)                        # change in global O3 burden [kg]
+print("\nO3 burden change (slide form):", dO3_burden / 1e3, "t")
+print("O3 burden change (direct mass sum):", delta["mean_global_O3"].sum() / 1e3, "t")
+print("Max change in O3 mixing ratio:", np.abs(dO3_vv).max() * 1e12, "pptv")
