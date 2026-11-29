@@ -132,7 +132,7 @@ def calc_co2eq(fuel_flight, NOx_flight, flights_per_year, EI_CO2=3.16, GWP100_NO
     CO2eq_total = CO2_annual + NOx_CO2eq                                                                     # total CO2-equivalent [kg CO2e/yr]
     return fuel_annual, CO2_annual, NOx_annual, NOx_CO2eq, CO2eq_total
 
-# Tutorial 2: plotting the fuel burn map (need for the coursework: fuelburn.png)
+# Tutorial 2: plotting the fuel burn map (need for the coursework: Fuelburn.png), change in surface ozone mixing ratios (global map, pptv) (Ozone.png) and Change in surface PM2.5 concentrations (global map, ng m-3) as (PM.png)
 
 def plot_grid_map(lat_c, lon_c, grid, filename, label, title, extent=None):
     """Save a map of a gridded field on a lat-lon grid (e.g. output of grid_mission) to filename (e.g. Fuelburn.png).
@@ -142,7 +142,7 @@ def plot_grid_map(lat_c, lon_c, grid, filename, label, title, extent=None):
     cmap = LinearSegmentedColormap.from_list("seq_blue", blues)                                              # continuous colour map from the ramp
     field = np.ma.masked_equal(grid, 0.0)                                                                    # hide cells with no emissions
 
-    fig = plt.figure(figsize=(10, 5))                                                                        # new figure [in]
+    fig = plt.figure(figsize=(10, 5.5))                                                                        # new figure [in]
     ax = plt.axes(projection=ccrs.PlateCarree())                                                             # map axes on a plain lat-lon projection
     if extent is not None:
         ax.set_extent(extent, crs=ccrs.PlateCarree())                                                        # zoom to the route
@@ -158,3 +158,42 @@ def plot_grid_map(lat_c, lon_c, grid, filename, label, title, extent=None):
     ax.set_title(title, loc="left")
     fig.savefig(filename, dpi=200, bbox_inches="tight")                                                      # save figure for the report
     plt.close(fig)
+
+def plot_sfc_cs(grid_data,plot_data,label: str = 'Data',title: str = None):                   # EDIT: optional title argument
+    # grid_data should be an xarray dataset, and can be created by running 
+    #    grid_data = xr.open_dataset('GC_Output/c48_grid.nc4') 
+    # plot_data must have dimensions [6, N, N] where N is the resolution of 
+    # the cubed-sphere grid (usually 48, a.k.a. a C48 grid) 
+    # label is optional 
+    # (Provided in Appendix of QAEI coursework specification; minor edits marked EDIT)
+    cs_lons = grid_data['lon'].values 
+    cs_lats = grid_data['lat'].values 
+    # Generate a set of axes using a geographical projection 
+    f, ax = plt.subplots(1,1,figsize=(10,5.5),subplot_kw={'projection': ccrs.PlateCarree()})   # EDIT: figsize fits a 2:1 map (was (8,8))
+    # Prepare to store the result of plotting each of the six faces 
+    im_vec = [] 
+    clim = [np.inf,-np.inf] 
+    # Iterate over the six faces 
+    for i_f in range(6): 
+        # Plot just the data on this face, using this face's lat/lon data 
+        im = ax.pcolormesh(cs_lons[i_f,...],cs_lats[i_f,...],plot_data[i_f,...],transform=ccrs.PlateCarree(),cmap='RdBu_r')   # EDIT: transform + cmap so dateline cells are split and coloured correctly
+        im_vec.append(im) 
+        # If necessary, expand the color bar limits based on what was on this face 
+        im_clim = im.get_clim() 
+        clim[0] = min(clim[0],im_clim[0]) 
+        clim[1] = max(clim[1],im_clim[1]) 
+    # Make the color limits symmetrical 
+    clim = np.array([-1,1]) * np.max(np.abs(clim)) 
+    # Update the color limits (and colormap) on each of the six faces 
+    for im in im_vec: 
+        im.set_cmap('RdBu_r') 
+        im.set_clim(clim) 
+    cb = plt.colorbar(im,ax=ax,orientation='horizontal',pad=0.08,shrink=0.6)                    # EDIT: pad/shrink close the gap under the map
+    cb.set_label(label) 
+    ax.set_global()                                                                              # EDIT: show the whole globe (spec asks for global maps)
+    ax.coastlines() 
+    gl = ax.gridlines(draw_labels=True,linewidth=0.3,color='#d9d9d9')                            # EDIT: lat/lon axis labels with faint grid
+    gl.top_labels = gl.right_labels = False                                                      # EDIT: labels on left and bottom only
+    if title is not None:                                                                        # EDIT: optional title
+        ax.set_title(title,loc='left')
+    return f, ax, im_vec, cb

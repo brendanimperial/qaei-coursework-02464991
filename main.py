@@ -8,7 +8,7 @@ import xarray as xr
 
 from qaei_missionandemissions_helpers import (dms_to_deg, isa, calc_LTO, cruise_mission, calc_mass_end, cruise_fuel, calc_fuel_emissions, NOx_EI_BFFM2, nvPM_EI_BFFM2)
 from qaei_ADVANCEDmissionandemissions_helpers import (nvPM_EI_MEEM, load_ps_params, ps_cruise_performance, ps_cruise_fuel)
-from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission, calc_area, run_ctm, calc_burden, calc_column, calc_exposure, process_atmos, calc_co2eq, plot_grid_map)
+from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission, calc_area, run_ctm, calc_burden, calc_column, calc_exposure, process_atmos, calc_co2eq, plot_grid_map, plot_sfc_cs)
 
 # ---------------- Scenario ----------------
 airline = "Legacy"
@@ -118,6 +118,54 @@ print("Cruise EI nvPM number:", EI_nvPM_num_cruise, "#/kg")
 print("Cruise nvPM mass (total):", nvPM_mass_cruise, "kg")
 print("Cruise nvPM number (total):", nvPM_num_cruise, "#")
 
+# ---------------- Tutorial 2 ------------------
+
+# Annual operations
+flights_per_year = flights_per_day * days_per_year                      # [-]
+NOx_annual = NOx_cruise * flights_per_year                              # cruise-only NOx per year (spec) [kg/yr]
+print("\nFlights per year:", flights_per_year)
+print("NOx (cruise, annual):", NOx_annual / 1e3, "t/yr")
+
+# Dividing emissions up along a track: gridding annual cruise fuel (grid_mission calls calc_waypoints)
+N_grid = 1000                                                           # waypoints (~5 km segments, so no cells are skipped)
+fuel_cruise_annual = fuel_cruise * flights_per_year                     # [kg/yr]
+lat_c, lon_c, fuel_grid = grid_mission(origin_coords, destination_coords, fuel_cruise_annual, N_grid)  # [kg/yr per cell]
+fuel_density = fuel_grid / (calc_area(lat_c, lon_c) / 1e6)              # [kg km-2 yr-1]
+print("Gridded cruise fuel (annual):", fuel_grid.sum() / 1e3, "t/yr")
+plot_grid_map(lat_c, lon_c, fuel_density, "Fuelburn.png", "Annual cruise fuel burned [kg km$^{-2}$ yr$^{-1}$]",
+              "Cruise fuel burn, LHR-BOS (A321neo, 2 flights/day)")
+print("Saved Fuelburn.png")
+
+# Running the CTM: linear scaling of the pre-run GEOS-Chem response
+scale, delta, base = run_ctm("Emissions/ATLANTIC.nc", "GC_Output/atlantic_data_v2.npz",
+                             "GC_Output/base_data_v2.npz", NOx_annual)
+print("Scale factor (airline NOx / simulated NOx):", scale)
+
+# Processing the atmospheric response: burden, column and exposure
+impacts = process_atmos(delta, base, "GC_Output/Population_2015_c48.nc")
+print("Change in global O3 burden:", impacts["dO3_burden_kg"] / 1e3, "t")
+print("Change in column O3 (mean):", impacts["dO3_column_mean_DU"], "DU")
+print("Change in column O3 (max):", impacts["dO3_column_max_DU"], "DU")
+print("Change in surface O3 exposure:", impacts["dO3_sfc_exposure_ppbv"] * 1e3, "pptv")
+print("Change in surface PM2.5 exposure:", impacts["dPM_sfc_exposure_ugm3"] * 1e3, "ng/m3")
+
+# Simplified climate impact: CO2 and NOx as CO2-equivalent (GWP100, Lee et al., 2020)
+fuel_yr, CO2_yr, NOx_yr, NOx_CO2eq, CO2eq_total = calc_co2eq(fuel_cruise, NOx_cruise, flights_per_year)  # [kg/yr]
+print("Fuel (cruise, annual):", fuel_yr / 1e3, "t/yr")
+print("CO2 (cruise, annual):", CO2_yr / 1e3, "t/yr")
+print("NOx as CO2e:", NOx_CO2eq / 1e3, "t/yr")
+print("Total CO2e (CO2 + NOx):", CO2eq_total / 1e3, "t/yr")
+
+# Ozone.png and PM.png: surface changes on the cubed-sphere grid (spec: global maps, pptv and ng m-3)
+grid_data = xr.open_dataset("GC_Output/c48_grid.nc4")                   # cubed-sphere lat/lon for plotting
+f, ax, _, _ = plot_sfc_cs(grid_data, delta["mean_sfc_O3"] * 1e12, "Change in surface O$_3$ [pptv]",
+                          "Change in annual mean surface ozone, LHR-BOS (A321neo, 2 flights/day)")
+f.savefig("Ozone.png", dpi=200, bbox_inches="tight")
+f, ax, _, _ = plot_sfc_cs(grid_data, delta["mean_sfc_PM"] * 1e3, "Change in surface PM$_{2.5}$ [ng m$^{-3}$]",
+                          "Change in annual mean surface PM$_{2.5}$, LHR-BOS (A321neo, 2 flights/day)")
+f.savefig("PM.png", dpi=200, bbox_inches="tight")
+print("Saved Ozone.png and PM.png")
+
 # ------------------ ADVANCED METHOOOOOD! ------------------------
 
 # ---------------- ADVANCED: Poll-Schumann (PS) fuel burn ----------------
@@ -141,99 +189,3 @@ for label, m_end in [("PS-table mass", mass_end_PS), ("Data-card mass", mass_end
           f"{fuel_PS / time_PS / n_engines:.4f} kg/s")
 print("  Basic (Breguet, L/D = 20, eta = 0.3):", fuel_cruise, "kg")
 
-# ---------------- Tutorial 2 ---------------- (and associated checks, to be cleaned later!)
-
-# Dividing the mission up along a track: great-circle waypoints
-N_waypoints = 100                                                       # number of waypoints (incl. both endpoints)
-waypoints = calc_waypoints(origin_coords, destination_coords, N_waypoints)   # (N, 2) array of (lat, lon) [deg]
-print("\nWaypoints array shape:", waypoints.shape)
-print("First waypoint:", waypoints[0], "| LHR:", origin_coords)
-print("Last waypoint:", waypoints[-1], "| BOS:", destination_coords)
-
-# Check 1: track arcs north of both endpoints
-i_max = np.argmax(waypoints[:, 0])                                      # index of most northerly waypoint
-print("Max latitude:", waypoints[i_max, 0], "deg at waypoint", i_max, "of", N_waypoints - 1)
-
-# Check 2: segment lengths are equal and sum to the great-circle distance
-lat_r, lon_r = np.radians(waypoints[:, 0]), np.radians(waypoints[:, 1])      # [rad]
-seg = 6371e3 * np.arccos(np.clip(np.cos(lat_r[:-1]) * np.cos(lat_r[1:]) * np.cos(lon_r[:-1] - lon_r[1:])
-                                 + np.sin(lat_r[:-1]) * np.sin(lat_r[1:]), -1, 1))   # segment lengths [m]
-print("Segment length: min", seg.min() / 1e3, "km | max", seg.max() / 1e3, "km")
-print("Sum of segments:", seg.sum() / 1e3, "km | Great-circle distance:", flight_dist_total / 1e3, "km")
-
-# Gridding the mission: cruise NOx onto the 1x1 deg emissions grid (grid_mission calls calc_waypoints internally)
-N_grid = 1000                                                           # waypoints for gridding (~5 km segments, so no cells are skipped)
-lat_c, lon_c, NOx_grid = grid_mission(origin_coords, destination_coords, NOx_cruise, N_grid)   # cruise NOx per cell, per flight [kg]
-print("\nGridded NOx: total", NOx_grid.sum(), "kg | cruise NOx", NOx_cruise, "kg")
-print("Cells with emissions:", np.count_nonzero(NOx_grid))
-
-# Check 3: footprint matches the course ATLANTIC emissions file
-with xr.open_dataset("Emissions/ATLANTIC.nc") as ds:
-    ref = ds["nox"].values[0, -1] > 0                                  # cells emitting in the course file (top level)
-print("Overlap with ATLANTIC.nc:", np.count_nonzero((NOx_grid > 0) & ref), "of", np.count_nonzero(ref), "cells")
-
-# Check 4: cell areas sum to Earth's surface, and ATLANTIC.nc integrates to its simulated total
-with xr.open_dataset("Emissions/ATLANTIC.nc") as ds:
-    area = calc_area(ds["lat"], ds["lon"])                              # 1x1 deg cell areas [m^2]
-    nox_2d = np.sum(ds["nox"].values[0], axis=0)                        # sum over levels, first (only) time [kg/m2/s]
-total_nox_sim = np.sum(nox_2d * area) * 365.25 * 24 * 3600              # total simulated NOx [kg/yr]
-print("\nSum of cell areas:", area.sum(), "m^2 | 4*pi*R^2:", 4 * np.pi * 6371e3**2, "m^2")
-print("Total NOx in ATLANTIC.nc:", total_nox_sim / 1e6, "Gg/yr")
-
-# Running the CTM (basic: linear scaling of pre-run GEOS-Chem response)
-NOx_flight = NOx_LTO_tot / 1e3 + NOx_cruise                             # whole-flight NOx, LTO + cruise [kg]
-NOx_annual = NOx_flight * flights_per_day * days_per_year              # airline NOx per year [kg/yr]
-scale, delta, base = run_ctm("Emissions/ATLANTIC.nc", "GC_Output/atlantic_data_v2.npz",
-                             "GC_Output/base_data_v2.npz", NOx_annual)
-print("\nNOx per flight:", NOx_flight, "kg | per year:", NOx_annual / 1e3, "t/yr")
-print("Scale factor:", scale)
-print("Change in air mass (should be 0):", np.abs(delta["mean_global_air_mass"]).max())
-print("Change in global O3 mass:", delta["mean_global_O3"].sum() / 1e3, "t")
-
-# Ozone burden change (slide form): rebuild 3-D vv from the O3 mass supplied, then calc_burden
-M_O3, M_air = 48.0, 28.97                                               # molar masses [g/mol]
-air_mass = base["mean_global_air_mass"]                                 # air mass per cell [kg]
-dO3_vv = delta["mean_global_O3"] / air_mass * (M_air / M_O3)            # change in O3 mixing ratio per cell [mol/mol]
-dO3_burden = calc_burden(dO3_vv, air_mass, M_O3)                        # change in global O3 burden [kg]
-print("\nO3 burden change (slide form):", dO3_burden / 1e3, "t")
-print("O3 burden change (direct mass sum):", delta["mean_global_O3"].sum() / 1e3, "t")
-print("Max change in O3 mixing ratio:", np.abs(dO3_vv).max() * 1e12, "pptv")
-
-    # Column ozone change (slide form, reuses dO3_vv from calc_burden check)
-cs_area = base["cs_area"]                                               # area of each cubed-sphere column [m^2]
-O3_vv_base = base["mean_global_O3"] / air_mass * (M_air / M_O3)         # baseline O3 mixing ratio [mol/mol]
-col_base = calc_column(O3_vv_base, air_mass, cs_area)                   # baseline column [DU]
-dcol = calc_column(dO3_vv, air_mass, cs_area)                           # change in column [DU]
-print("\nBaseline mean O3 column:", np.sum(col_base * cs_area) / cs_area.sum(), "DU")
-print("Change in mean O3 column:", np.sum(dcol * cs_area) / cs_area.sum(), "DU | max", dcol.max(), "DU")
-
-# Surface exposure changes (population-weighted)
-with xr.open_dataset("GC_Output/Population_2015_c48.nc") as ds:
-    pop = ds["pop"].values[0]                                           # population per cell [people] on (6, 48, 48)
-dO3_exp = calc_exposure(delta["mean_sfc_O3"] * 1e9, pop)               # change in surface O3 exposure [ppbv]
-dPM_exp = calc_exposure(delta["mean_sfc_PM"], pop)                     # change in surface PM2.5 exposure [ug/m3]
-print("Change in surface O3 exposure:", dO3_exp, "ppbv")
-print("Change in surface PM2.5 exposure:", dPM_exp, "ug/m3")
-
-# Processing the atmospheric response: the four Tutorial 2 impacts in one call
-impacts = process_atmos(delta, base, "GC_Output/Population_2015_c48.nc")
-print("\nTutorial 2 impacts (twice-daily LHR-BOS):")
-for name, value in impacts.items():
-    print(f"  {name}: {value:.4e}")
-
-# Simplified climate impact: CO2 and NOx as CO2-equivalent (GWP100, Lee et al., 2020)
-fuel_flight = fuel_LTO_tot + fuel_cruise                                # whole-flight fuel, LTO + cruise [kg]
-fuel_yr, CO2_yr, NOx_yr, NOx_CO2eq, CO2eq_total = calc_co2eq(fuel_flight, NOx_flight, flights_per_day * days_per_year)
-print("\nAnnual fuel:", fuel_yr / 1e3, "t | CO2:", CO2_yr / 1e3, "t | NOx:", NOx_yr / 1e3, "t")
-print("NOx as CO2e:", NOx_CO2eq / 1e3, "t | Total CO2e:", CO2eq_total / 1e3, "t")
-print("NOx share of CO2e:", 100 * NOx_CO2eq / CO2eq_total, "%")
-
-# Fuelburn.png: annual cruise fuel per unit area on the global 1x1 deg grid (spec: global map, kg km-2)
-fuel_cruise_annual = fuel_cruise * flights_per_day * days_per_year      # annual cruise fuel [kg/yr]
-lat_c, lon_c, fuel_grid = grid_mission(origin_coords, destination_coords, fuel_cruise_annual, N_grid)   # [kg/yr per cell]
-fuel_density = fuel_grid / (calc_area(lat_c, lon_c) / 1e6)              # fuel per unit area [kg km-2 yr-1]
-print("\nGridded annual cruise fuel:", fuel_grid.sum() / 1e3, "t/yr | expected:", fuel_cruise_annual / 1e3, "t/yr")
-print("Fuel density: max", fuel_density.max(), "kg/km^2/yr")
-plot_grid_map(lat_c, lon_c, fuel_density, "Fuelburn.png", "Annual cruise fuel burned [kg km$^{-2}$ yr$^{-1}$]",
-              "Cruise fuel burn, LHR-BOS (A321neo, 2 flights/day)")
-print("Saved Fuelburn.png")
