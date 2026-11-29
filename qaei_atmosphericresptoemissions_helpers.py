@@ -4,6 +4,10 @@
 
 import numpy as np
 import xarray as xr
+import matplotlib.pyplot as plt
+from matplotlib.colors import LinearSegmentedColormap
+import cartopy.crs as ccrs
+import cartopy.feature as cfeature
 
 # Tutorial 2: dividing emissions along a track and creating the grid
 
@@ -127,3 +131,28 @@ def calc_co2eq(fuel_flight, NOx_flight, flights_per_year, EI_CO2=3.16, GWP100_NO
     NOx_CO2eq = GWP100_NOx * NOx_annual                                                                      # NOx expressed as CO2-equivalent [kg CO2e/yr]
     CO2eq_total = CO2_annual + NOx_CO2eq                                                                     # total CO2-equivalent [kg CO2e/yr]
     return fuel_annual, CO2_annual, NOx_annual, NOx_CO2eq, CO2eq_total
+
+# Tutorial 2: plotting the fuel burn map (need for the coursework: fuelburn.png)
+
+def plot_grid_map(lat_c, lon_c, grid, filename, label, title, extent=None):
+    """Save a map of a gridded field on a lat-lon grid (e.g. output of grid_mission) to filename (e.g. Fuelburn.png).
+    Empty cells are left blank; extent = [lon_min, lon_max, lat_min, lat_max] [deg] zooms the map (None = whole globe)."""
+
+    blues = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]                    # one-hue sequential ramp, light = low
+    cmap = LinearSegmentedColormap.from_list("seq_blue", blues)                                              # continuous colour map from the ramp
+    field = np.ma.masked_equal(grid, 0.0)                                                                    # hide cells with no emissions
+
+    fig = plt.figure(figsize=(10, 5))                                                                        # new figure [in]
+    ax = plt.axes(projection=ccrs.PlateCarree())                                                             # map axes on a plain lat-lon projection
+    if extent is not None:
+        ax.set_extent(extent, crs=ccrs.PlateCarree())                                                        # zoom to the route
+    ax.add_feature(cfeature.LAND, facecolor="#f2f2f2")                                                       # light grey land
+    ax.coastlines(linewidth=0.5, color="#8c8c8c")                                                            # thin grey coastlines
+    gl = ax.gridlines(draw_labels=True, linewidth=0.3, color="#d9d9d9")                                      # faint lat/lon grid with labels
+    gl.top_labels = gl.right_labels = False                                                                  # labels on left and bottom only
+    mesh = ax.pcolormesh(lon_c, lat_c, field, cmap=cmap, shading="nearest", transform=ccrs.PlateCarree())    # one coloured block per grid cell
+    cb = fig.colorbar(mesh, ax=ax, orientation="horizontal", pad=0.08, shrink=0.6)                           # colour bar under the map
+    cb.set_label(label)                                                                                      # colour bar units
+    ax.set_title(title, loc="left")
+    fig.savefig(filename, dpi=200, bbox_inches="tight")                                                      # save figure for the report
+    plt.close(fig)

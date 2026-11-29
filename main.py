@@ -8,7 +8,7 @@ import xarray as xr
 
 from qaei_missionandemissions_helpers import (dms_to_deg, isa, calc_LTO, cruise_mission, calc_mass_end, cruise_fuel, calc_fuel_emissions, NOx_EI_BFFM2, nvPM_EI_BFFM2)
 from qaei_ADVANCEDmissionandemissions_helpers import (nvPM_EI_MEEM, load_ps_params, ps_cruise_performance, ps_cruise_fuel)
-from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission, calc_area, run_ctm, calc_burden, calc_column, calc_exposure, process_atmos, calc_co2eq)
+from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission, calc_area, run_ctm, calc_burden, calc_column, calc_exposure, process_atmos, calc_co2eq, plot_grid_map)
 
 # ---------------- Scenario ----------------
 airline = "Legacy"
@@ -227,3 +227,11 @@ fuel_yr, CO2_yr, NOx_yr, NOx_CO2eq, CO2eq_total = calc_co2eq(fuel_flight, NOx_fl
 print("\nAnnual fuel:", fuel_yr / 1e3, "t | CO2:", CO2_yr / 1e3, "t | NOx:", NOx_yr / 1e3, "t")
 print("NOx as CO2e:", NOx_CO2eq / 1e3, "t | Total CO2e:", CO2eq_total / 1e3, "t")
 print("NOx share of CO2e:", 100 * NOx_CO2eq / CO2eq_total, "%")
+
+# Fuelburn.png: annual cruise fuel gridded along the route
+fuel_cruise_annual = fuel_cruise * flights_per_day * days_per_year / 1e3     # annual cruise fuel [t/yr]
+lat_c, lon_c, fuel_grid = grid_mission(origin_coords, destination_coords, fuel_cruise_annual, N_grid)   # [t/yr per cell]
+print("\nGridded annual cruise fuel:", fuel_grid.sum(), "t/yr | expected:", fuel_cruise_annual, "t/yr")
+plot_grid_map(lat_c, lon_c, fuel_grid, "Fuelburn.png", "Annual cruise fuel burn per 1° x 1° cell [t/yr]",
+              "Cruise fuel burn, LHR-BOS (A321neo, 2 flights/day)", extent=[-80, 10, 35, 62])
+print("Saved Fuelburn.png")
