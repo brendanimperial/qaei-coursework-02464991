@@ -8,7 +8,7 @@ import xarray as xr
 
 from qaei_missionandemissions_helpers import (dms_to_deg, isa, calc_LTO, cruise_mission, calc_mass_end, cruise_fuel, calc_fuel_emissions, NOx_EI_BFFM2, nvPM_EI_BFFM2)
 from qaei_ADVANCEDmissionandemissions_helpers import (nvPM_EI_MEEM, load_ps_params, ps_cruise_performance, ps_cruise_fuel)
-from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission, calc_area, run_ctm, calc_burden, calc_column, calc_exposure, process_atmos)
+from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission, calc_area, run_ctm, calc_burden, calc_column, calc_exposure, process_atmos, calc_co2eq)
 
 # ---------------- Scenario ----------------
 airline = "Legacy"
@@ -220,3 +220,10 @@ impacts = process_atmos(delta, base, "GC_Output/Population_2015_c48.nc")
 print("\nTutorial 2 impacts (twice-daily LHR-BOS):")
 for name, value in impacts.items():
     print(f"  {name}: {value:.4e}")
+
+# Simplified climate impact: CO2 and NOx as CO2-equivalent (GWP100, Lee et al., 2020)
+fuel_flight = fuel_LTO_tot + fuel_cruise                                # whole-flight fuel, LTO + cruise [kg]
+fuel_yr, CO2_yr, NOx_yr, NOx_CO2eq, CO2eq_total = calc_co2eq(fuel_flight, NOx_flight, flights_per_day * days_per_year)
+print("\nAnnual fuel:", fuel_yr / 1e3, "t | CO2:", CO2_yr / 1e3, "t | NOx:", NOx_yr / 1e3, "t")
+print("NOx as CO2e:", NOx_CO2eq / 1e3, "t | Total CO2e:", CO2eq_total / 1e3, "t")
+print("NOx share of CO2e:", 100 * NOx_CO2eq / CO2eq_total, "%")

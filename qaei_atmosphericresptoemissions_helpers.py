@@ -40,7 +40,7 @@ def grid_mission(start, end, E_total, N, dlat=1.0, dlon=1.0):
     np.add.at(grid, (i, j), E_seg)                                                                           # adding each segment share to its cell (handles repeats)
     return lat_c, lon_c, grid                                                                                # grid centres [deg] and emission per cell
 
-# Tutorial 2: scaling the model response and running ctm
+# Tutorial 2: scaling the model response, running ctm and processing
 
 def calc_area(lat, lon):
     """Return (n_lat, n_lon) array of grid cell areas [m^2] for a regular lat-lon grid, given cell-centre lat and lon [deg]."""
@@ -114,3 +114,16 @@ def process_atmos(delta, base, pop_file, M_species=48.0, M_air=28.97):
         "dPM_sfc_exposure_ugm3": calc_exposure(delta["mean_sfc_PM"], pop),                                   # surface PM2.5 exposure change [ug/m3]
     }
     return impacts
+
+# Tutorial 2: simplified climate impact (RF) slides
+
+def calc_co2eq(fuel_flight, NOx_flight, flights_per_year, EI_CO2=3.16, GWP100_NOx=34.7):
+    """Return annual fuel, CO2, NOx, NOx as CO2-equivalent and total CO2-equivalent [kg/yr] for a route, given whole-flight
+    fuel [kg] and NOx [kg] per flight. Simplified climate metric: CO2e = CO2 + GWP100_NOx * NOx (Lee et al., 2020)."""
+
+    fuel_annual = fuel_flight * flights_per_year                                                             # annual fuel burn [kg/yr]
+    CO2_annual = EI_CO2 * fuel_annual                                                                        # annual CO2 [kg/yr]
+    NOx_annual = NOx_flight * flights_per_year                                                               # annual NOx [kg/yr]
+    NOx_CO2eq = GWP100_NOx * NOx_annual                                                                      # NOx expressed as CO2-equivalent [kg CO2e/yr]
+    CO2eq_total = CO2_annual + NOx_CO2eq                                                                     # total CO2-equivalent [kg CO2e/yr]
+    return fuel_annual, CO2_annual, NOx_annual, NOx_CO2eq, CO2eq_total
