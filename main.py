@@ -228,10 +228,12 @@ print("\nAnnual fuel:", fuel_yr / 1e3, "t | CO2:", CO2_yr / 1e3, "t | NOx:", NOx
 print("NOx as CO2e:", NOx_CO2eq / 1e3, "t | Total CO2e:", CO2eq_total / 1e3, "t")
 print("NOx share of CO2e:", 100 * NOx_CO2eq / CO2eq_total, "%")
 
-# Fuelburn.png: annual cruise fuel gridded along the route
-fuel_cruise_annual = fuel_cruise * flights_per_day * days_per_year / 1e3     # annual cruise fuel [t/yr]
-lat_c, lon_c, fuel_grid = grid_mission(origin_coords, destination_coords, fuel_cruise_annual, N_grid)   # [t/yr per cell]
-print("\nGridded annual cruise fuel:", fuel_grid.sum(), "t/yr | expected:", fuel_cruise_annual, "t/yr")
-plot_grid_map(lat_c, lon_c, fuel_grid, "Fuelburn.png", "Annual cruise fuel burn per 1° x 1° cell [t/yr]",
-              "Cruise fuel burn, LHR-BOS (A321neo, 2 flights/day)", extent=[-80, 10, 35, 62])
+# Fuelburn.png: annual cruise fuel per unit area on the global 1x1 deg grid (spec: global map, kg km-2)
+fuel_cruise_annual = fuel_cruise * flights_per_day * days_per_year      # annual cruise fuel [kg/yr]
+lat_c, lon_c, fuel_grid = grid_mission(origin_coords, destination_coords, fuel_cruise_annual, N_grid)   # [kg/yr per cell]
+fuel_density = fuel_grid / (calc_area(lat_c, lon_c) / 1e6)              # fuel per unit area [kg km-2 yr-1]
+print("\nGridded annual cruise fuel:", fuel_grid.sum() / 1e3, "t/yr | expected:", fuel_cruise_annual / 1e3, "t/yr")
+print("Fuel density: max", fuel_density.max(), "kg/km^2/yr")
+plot_grid_map(lat_c, lon_c, fuel_density, "Fuelburn.png", "Annual cruise fuel burned [kg km$^{-2}$ yr$^{-1}$]",
+              "Cruise fuel burn, LHR-BOS (A321neo, 2 flights/day)")
 print("Saved Fuelburn.png")

@@ -146,6 +146,8 @@ def plot_grid_map(lat_c, lon_c, grid, filename, label, title, extent=None):
     ax = plt.axes(projection=ccrs.PlateCarree())                                                             # map axes on a plain lat-lon projection
     if extent is not None:
         ax.set_extent(extent, crs=ccrs.PlateCarree())                                                        # zoom to the route
+    else:
+        ax.set_global()                                                                                      # whole globe (coursework spec)
     ax.add_feature(cfeature.LAND, facecolor="#f2f2f2")                                                       # light grey land
     ax.coastlines(linewidth=0.5, color="#8c8c8c")                                                            # thin grey coastlines
     gl = ax.gridlines(draw_labels=True, linewidth=0.3, color="#d9d9d9")                                      # faint lat/lon grid with labels
