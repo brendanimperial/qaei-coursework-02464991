@@ -7,7 +7,8 @@ import numpy as np
 import xarray as xr
 
 from qaei_missionandemissions_helpers import (dms_to_deg, isa, calc_LTO, cruise_mission, calc_mass_end, cruise_fuel, calc_fuel_emissions, NOx_EI_BFFM2, nvPM_EI_BFFM2)
-from qaei_ADVANCEDmissionandemissions_helpers import (nvPM_EI_MEEM, load_ps_params, ps_cruise_performance, ps_cruise_fuel)
+from qaei_ADVANCEDmissionandemissions_helpers import (nvPM_EI_MEEM, load_ps_params, ps_cruise_performance, ps_cruise_fuel,
+                                                      gc_positions, grid_trajectory)
 from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission, calc_area, run_ctm, calc_burden, calc_column, calc_exposure, process_atmos, calc_co2eq, plot_grid_map, plot_sfc_cs)
 
 # ---------------- Scenario ----------------
@@ -180,12 +181,29 @@ print("  CL:", ps_out["CL"], "| CD:", ps_out["CD"], "| L/D:", ps_out["L_over_D"]
 print("  eta:", ps_out["eta"], "| CT/CT_etaB:", ps_out["x"])
 print("  Fuel flow (total):", ps_out["ff"], "kg/s | per engine:", ps_out["ff"] / n_engines, "kg/s")
 
-# PS cruise fuel burn, 1-minute backward stepping, for both mass cases
+# PS cruise fuel burn, 1-minute backward stepping, for both mass cases (trajectories kept for emissions and gridding)
+traj_PS = {}                                                            # PS trajectory for each mass case
+fuel_PS = {}                                                            # PS total cruise fuel for each mass case [kg]
 print("\nPS cruise fuel burn (1-minute steps):")
-for label, m_end in [("PS-table mass", mass_end_PS), ("Data-card mass", mass_end_card)]:
-    fuel_PS, time_PS, hist_PS = ps_cruise_fuel(m_end, flight_dist_total, mach_cruise, h_cruise_m, ps)
-    print(f"  {label}: fuel = {fuel_PS:.1f} kg | time = {time_PS / 3600:.3f} h | "
-          f"start mass = {m_end + fuel_PS:.0f} kg | mean fuel flow per engine = "
-          f"{fuel_PS / time_PS / n_engines:.4f} kg/s")
+for key, label, m_end in [("table", "PS-table mass", mass_end_PS), ("card", "Data-card mass", mass_end_card)]:
+    fuel_PS[key], time_PS, tr = ps_cruise_fuel(m_end, flight_dist_total, mach_cruise, h_cruise_m, ps)
+    pos = gc_positions(origin_coords, destination_coords, tr["s_mid"] / flight_dist_total)         # step midpoint positions [deg]
+    tr["lat"], tr["lon"] = pos[:, 0], pos[:, 1]
+    traj_PS[key] = tr
+    print(f"  {label}: fuel = {fuel_PS[key]:.1f} kg | time = {time_PS / 3600:.3f} h | steps = {len(tr['t'])} | "
+          f"start mass = {m_end + fuel_PS[key]:.0f} kg")
+    print(f"    sum of step fuel = {tr['fuel'].sum():.1f} kg | final distance = {tr['s'][-1] / 1e3:.1f} km | "
+          f"first step = {tr['dt'][0]:.0f} s")
+    print(f"    thrust per engine: start {tr['thrust'][0] / n_engines / 1e3:.2f} kN, "
+          f"end {tr['thrust'][-1] / n_engines / 1e3:.2f} kN")
+    print(f"    first midpoint ({tr['lat'][0]:.2f}, {tr['lon'][0]:.2f}) | last midpoint ({tr['lat'][-1]:.2f}, {tr['lon'][-1]:.2f})")
 print("  Basic (Breguet, L/D = 20, eta = 0.3):", fuel_cruise, "kg")
 
+# Gridding the PS annual cruise fuel (test - moves to Results_Advanced later)
+tr = traj_PS["table"]
+lat_c, lon_c, fuel_grid_PS = grid_trajectory(origin_coords, destination_coords, tr["s_mid"] / flight_dist_total,
+                                             tr["fuel"] * flights_per_year)                     # [kg/yr per cell]
+print("Gridded PS cruise fuel (annual):", fuel_grid_PS.sum() / 1e3, "t/yr | cells:", np.count_nonzero(fuel_grid_PS),
+      "| basic cells:", np.count_nonzero(fuel_grid))
+plot_grid_map(lat_c, lon_c, fuel_grid_PS / (calc_area(lat_c, lon_c) / 1e6), "Fuelburn_PS_test.png",
+              "Annual cruise fuel burned [kg km$^{-2}$ yr$^{-1}$]", "PS cruise fuel burn, LHR-BOS (A321neo, 2 flights/day)")

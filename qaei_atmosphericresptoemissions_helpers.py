@@ -14,7 +14,6 @@ import cartopy.feature as cfeature
 def calc_waypoints(start, end, N):
     """Return vector of N latitude, longitude pairs of evenly-spaced waypoints (latitude, longitude) for emissions spacing"""
     
-
     lat1, lon1 = np.radians(start)                                                                           # getting start (lat, lon) and converting deg to rad
     lat2, lon2 = np.radians(end)                                                                             # getting end (lat, lon) and converting deg to rad
     delta = np.arccos(np.cos(lat1) * np.cos(lat2) * np.cos(lon1 - lon2) + np.sin(lat1) * np.sin(lat2))       # finding central angle [rad]

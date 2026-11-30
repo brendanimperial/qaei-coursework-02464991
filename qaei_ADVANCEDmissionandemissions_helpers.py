@@ -114,8 +114,9 @@ def ps_cruise_fuel(mass_end, distance, M, h, ps, dt=60.0, **ps_kwargs):
     mass_end = aircraft mass at end of cruise [kg], distance = cruise distance [m], M = cruise Mach [-],
     h = cruise altitude [m], ps = PS parameter dict, dt = time step [s].
     ps_kwargs are passed to ps_cruise_performance (e.g. j3, deterioration, LCV).
-    Returns (fuel_total [kg], flight_time [s], history dict of arrays ordered from start to end of cruise)."""
-    gamma, R = 1.4, 287.05                                              # air properties [-], [J/kgK]
+    Returns (fuel_total [kg], flight_time [s], trajectory dict of arrays ordered from start to end of cruise).
+    Each trajectory row describes one time step; t, s, m are at the END of the step, t_mid and s_mid at its midpoint."""
+    gamma, R, g = 1.4, 287.05, 9.80665                                  # air properties [-], [J/(kg K)], gravity [m/s2]
 
     # 1. Atmosphere and speed (constant: fixed altitude and Mach)
     T, p = isa(h)                                                       # ISA static temperature [K] and pressure [Pa]
@@ -125,23 +126,65 @@ def ps_cruise_fuel(mass_end, distance, M, h, ps, dt=60.0, **ps_kwargs):
     m = mass_end                                                        # current mass [kg]
     s = distance                                                        # distance from start of cruise [m]
     t = 0.0                                                             # time elapsed, counted backwards from end of cruise [s]
-    hist = {"t": [], "s": [], "m": [], "ff": [], "dt": []}              # history, filled end -> start
+    hist = {"t": [], "s": [], "m": [], "ff": [], "dt": [], "L_over_D": [], "thrust": []}  # filled end -> start
 
     # 3. Step backwards in time until the start of cruise is reached
     while s > 0:
         step = min(dt, s / V)                                           # time step; last step shortened to land on s = 0 [s]
-        ff = ps_cruise_performance(m, M, T, p, ps, **ps_kwargs)["ff"]   # total fuel flow at current mass [kg/s]
+        perf = ps_cruise_performance(m, M, T, p, ps, **ps_kwargs)       # PS performance at current mass
+        ff = perf["ff"]                                                 # total fuel flow [kg/s]
         hist["t"].append(t); hist["s"].append(s); hist["m"].append(m)
         hist["ff"].append(ff); hist["dt"].append(step)
+        hist["L_over_D"].append(perf["L_over_D"])
+        hist["thrust"].append(m * g / perf["L_over_D"])                 # total thrust = drag in steady level cruise [N]
         m += ff * step                                                  # earlier in time the aircraft was heavier [kg]
         s -= V * step                                                   # move back towards start of cruise [m]
         t += step                                                       # [s]
 
     # 4. Outputs (history reversed so it runs from start to end of cruise)
     fuel_total = m - mass_end                                           # total cruise fuel burn [kg]
-    hist = {k: np.array(v[::-1]) for k, v in hist.items()}
-    hist["t"] = t - hist["t"]                                           # convert to time from start of cruise [s]
-    return fuel_total, t, hist
+    traj = {k: np.array(v[::-1]) for k, v in hist.items()}
+    traj["t"] = t - traj["t"]                                           # time from start of cruise, end of step [s]
+    traj["fuel"] = traj["ff"] * traj["dt"]                              # fuel burned in each step [kg]
+    traj["t_mid"] = traj["t"] - 0.5 * traj["dt"]                        # time at step midpoint [s]
+    traj["s_mid"] = traj["s"] - 0.5 * V * traj["dt"]                    # distance at step midpoint [m] (use for gridding)
+    n = len(traj["t"])
+    traj["M"] = np.full(n, M); traj["h"] = np.full(n, h)               # flight condition at each step (for pyCycle)
+    traj["T"] = np.full(n, T); traj["p"] = np.full(n, p)
+    return fuel_total, t, traj
+
+def gc_positions(start, end, frac):
+    """Return (n, 2) array of (latitude, longitude) [deg] at fractions frac (0 = start, 1 = end) of the great-circle
+    distance from start to end (lat, lon) tuples [deg]. Same spherical interpolation as calc_waypoints (Tutorial 2),
+    but at arbitrary fractions so points can follow a trajectory rather than being evenly spaced."""
+
+    lat1, lon1 = np.radians(start)                                                                           # start (lat, lon) [rad]
+    lat2, lon2 = np.radians(end)                                                                             # end (lat, lon) [rad]
+    delta = np.arccos(np.cos(lat1) * np.cos(lat2) * np.cos(lon1 - lon2) + np.sin(lat1) * np.sin(lat2))       # central angle [rad]
+    f = np.asarray(frac, dtype=float)                                                                        # fractions along route [-]
+    A = np.sin((1 - f) * delta) / np.sin(delta)                                                              # start point weight
+    B = np.sin(f * delta) / np.sin(delta)                                                                    # end point weight
+    x = A * np.cos(lat1) * np.cos(lon1) + B * np.cos(lat2) * np.cos(lon2)                                    # x-component of unit vector
+    y = A * np.cos(lat1) * np.sin(lon1) + B * np.cos(lat2) * np.sin(lon2)                                    # y-component of unit vector
+    z = A * np.sin(lat1) + B * np.sin(lat2)                                                                  # z-component of unit vector
+    lat = np.arctan2(z, np.sqrt(x**2 + y**2))                                                                # latitude [rad]
+    lon = np.arctan2(y, x)                                                                                   # longitude [rad]
+    return np.column_stack((np.degrees(lat), np.degrees(lon)))                                               # (n, 2) [deg]
+
+def grid_trajectory(start, end, frac, E_step, dlat=1.0, dlon=1.0):
+    """Return (lat centres [deg], lon centres [deg], (n_lat, n_lon) grid of emission per cell [units of E_step]) for a trajectory
+    along the great circle from start to end (lat, lon) [deg]. frac = fraction of route distance at each step midpoint [-],
+    E_step = emission in each step (e.g. PS fuel per step x flights per year). Each step is binned at its midpoint.
+    Advanced counterpart to grid_mission (Tutorial 2), which shares the emission equally between segments."""
+
+    pos = gc_positions(start, end, frac)                                                                     # (n, 2) step midpoint positions [deg]
+    lat_c = np.arange(-90 + dlat / 2, 90, dlat)                                                              # cell-centre latitudes [deg]
+    lon_c = np.arange(-180 + dlon / 2, 180, dlon)                                                            # cell-centre longitudes [deg]
+    grid = np.zeros((lat_c.size, lon_c.size))                                                                # empty emissions grid
+    i = np.floor((pos[:, 0] + 90) / dlat).astype(int)                                                        # row index of each midpoint's cell
+    j = np.floor((pos[:, 1] + 180) / dlon).astype(int)                                                       # column index of each midpoint's cell
+    np.add.at(grid, (i, j), E_step)                                                                          # add each step's emission to its cell
+    return lat_c, lon_c, grid
 
 # Part 2: NOx calculations using pyCycle (
 
