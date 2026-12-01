@@ -10,7 +10,7 @@ from qaei_missionandemissions_helpers import (dms_to_deg, isa, calc_LTO, cruise_
 from qaei_ADVANCEDmissionandemissions_helpers import (nvPM_EI_MEEM, load_ps_params, ps_cruise_performance, ps_cruise_fuel,
                                                       gc_positions, grid_trajectory)
 from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission, calc_area, run_ctm, calc_burden, calc_column, calc_exposure, process_atmos, calc_co2eq, plot_grid_map, plot_sfc_cs)
-from qaei_contrailmodelling_helpers import (p_sat_liquid, p_sat_ice)
+from qaei_contrailmodelling_helpers import (p_sat_liquid, p_sat_ice, mixing_line, estimate_critical_temperature)
 
 # ---------------- Scenario ----------------
 airline = "Legacy"
@@ -189,7 +189,39 @@ for T, el, ei, el_x, ei_x in zip(T_test, p_sat_liquid(T_test), p_sat_ice(T_test)
 # At cruise (ISA, 36,000 ft)
 print(f"  Cruise T = {T_cruise:.2f} K: e_s,l = {p_sat_liquid(T_cruise):.3f} Pa, e_s,i = {p_sat_ice(T_cruise):.3f} Pa")
 
+# Mixing line gradient: check against hand-calculated values (Q = 44 MJ/kg)
+print("\nMixing line gradient check:")
+eta_basic = 0.3                                                         # overall efficiency, same as Breguet [-]
+G_cruise = mixing_line(p_cruise, eta_basic)                             # [Pa/K]
+print(f"  Cruise (p = {p_cruise:.0f} Pa, eta = {eta_basic}): G = {G_cruise:.4f} Pa/K (expect 1.4772)")
+print(f"  Cruise (eta = 0.336, PS end-of-cruise): G = {mixing_line(p_cruise, 0.336):.4f} Pa/K (expect 1.5572)")
+p_test = np.array([20000.0, 30000.0])                                   # [Pa]
+print("  p = 20000, 30000 Pa:", mixing_line(p_test, eta_basic), "Pa/K (expect 1.2997, 1.9496)")
+print("  G <= 2 Pa/K (Gierens 2021 fit valid)?", G_cruise <= 2.0)
+
+# SAC threshold temperature: reproduce the "Some examples" slide table + cruise case (eta = 0.3, Q = 44 MJ/kg)
+print("\nSAC check (dT_SAC = T_amb - T_LC; < 0 means a contrail forms):")
+T_amb = np.array([220.0, 230.0, 240.0, T_cruise])                       # [K]
+p_amb = np.array([200e2, 300e2, 250e2, p_cruise])                       # [Pa]
+RHi = np.array([0.99, 1.10, 1.05, 1.10])                                # [-]
+dT_expected = [-1.60, 1.55, 0.71, -5.25]                                # [K] (slide handwritten: -1.5, +1.6, +0.6)
+
+p_h2o = RHi * p_sat_ice(T_amb)                                          # ambient water partial pressure [Pa]
+G = mixing_line(p_amb, eta_basic)                                       # [Pa/K]
+T_LM, T_LC = estimate_critical_temperature(G, p_h2o)                    # [K]
+dT_SAC = T_amb - T_LC                                                   # [K]
+for i in range(len(T_amb)):
+    print(f"  T = {T_amb[i]:.2f} K, p = {p_amb[i] / 100:.0f} hPa, RHi = {RHi[i] * 100:.0f}% | G = {G[i]:.4f} Pa/K | "
+          f"p_h2o = {p_h2o[i]:.3f} Pa | T_LM = {T_LM[i]:.2f} K | T_LC = {T_LC[i]:.2f} K | "
+          f"dT_SAC = {dT_SAC[i]:+.2f} K (expect {dT_expected[i]:+.2f}) | forms: {dT_SAC[i] < 0} | ISSR: {RHi[i] > 1}")
+
+# Dry-air limit (Gierens 2021 Eq. 22): T_min = T_LM - e_s,l(T_LM)/G
+_, T_min_cruise = estimate_critical_temperature(G_cruise, 0.0)
+print(f"  Cruise dry-air threshold T_min = {T_min_cruise:.2f} K (expect 220.76)")
+
+# ----------------------------------------------------------------
 # ------------------ ADVANCED METHOOOOOD! ------------------------
+# ----------------------------------------------------------------
 
 # ---------------- ADVANCED: Poll-Schumann (PS) fuel burn ----------------
 ps = load_ps_params("A21N")                                             # PS aircraft parameters (Part 3, Tables 1-2)
