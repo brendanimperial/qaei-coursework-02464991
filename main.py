@@ -10,6 +10,7 @@ from qaei_missionandemissions_helpers import (dms_to_deg, isa, calc_LTO, cruise_
 from qaei_ADVANCEDmissionandemissions_helpers import (nvPM_EI_MEEM, load_ps_params, ps_cruise_performance, ps_cruise_fuel,
                                                       gc_positions, grid_trajectory)
 from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission, calc_area, run_ctm, calc_burden, calc_column, calc_exposure, process_atmos, calc_co2eq, plot_grid_map, plot_sfc_cs)
+from qaei_contrailmodelling_helpers import (p_sat_liquid, p_sat_ice)
 
 # ---------------- Scenario ----------------
 airline = "Legacy"
@@ -63,7 +64,10 @@ print("Scenario:", airline, "-", aircraft, "with", n_engines, "x", engine)
 print("Route:", origin, (round(origin_lat, 4), round(origin_lon, 4)),
       "->", destination, (round(destination_lat, 4), round(destination_lon, 4)))
 
+# ----------------------------------------------
 # ---------------- Tutorial 1 ------------------
+# ----------------------------------------------
+
 
 # Characterising the mission: LTO
 fuel_LTO, NOx_LTO = calc_LTO(EI_NOx_LTO, fuel_flow_LTO)   # LTO fuel & NOx emissions (g) per engine: [kg], [g]
@@ -119,7 +123,10 @@ print("Cruise EI nvPM number:", EI_nvPM_num_cruise, "#/kg")
 print("Cruise nvPM mass (total):", nvPM_mass_cruise, "kg")
 print("Cruise nvPM number (total):", nvPM_num_cruise, "#")
 
+# ----------------------------------------------
 # ---------------- Tutorial 2 ------------------
+# ----------------------------------------------
+
 
 # Annual operations
 flights_per_year = flights_per_day * days_per_year                      # [-]
@@ -166,6 +173,21 @@ f, ax, _, _ = plot_sfc_cs(grid_data, delta["mean_sfc_PM"] * 1e3, "Change in surf
                           "Change in annual mean surface PM$_{2.5}$, LHR-BOS (A321neo, 2 flights/day)")
 f.savefig("PM.png", dpi=200, bbox_inches="tight")
 print("Saved Ozone.png and PM.png")
+
+# ----------------------------------------------
+# ---------------- Tutorial 3 ------------------
+# ----------------------------------------------
+
+# Saturation vapour pressures (WMO approximations): check against hand-calculated values
+print("\nSaturation vapour pressure check:")
+T_test = np.array([220.0, 230.0, 240.0, 273.15])                        # [K]
+e_sl_expected = np.array([4.418, 13.64, 37.85, 611.21])                 # [Pa]
+e_si_expected = np.array([2.655, 8.955, 27.29, 611.31])                 # [Pa]
+for T, el, ei, el_x, ei_x in zip(T_test, p_sat_liquid(T_test), p_sat_ice(T_test), e_sl_expected, e_si_expected):
+    print(f"  T = {T:.2f} K | e_s,l = {el:.3f} Pa (expect {el_x}) | e_s,i = {ei:.3f} Pa (expect {ei_x}) | ratio l/i = {el / ei:.3f}")
+
+# At cruise (ISA, 36,000 ft)
+print(f"  Cruise T = {T_cruise:.2f} K: e_s,l = {p_sat_liquid(T_cruise):.3f} Pa, e_s,i = {p_sat_ice(T_cruise):.3f} Pa")
 
 # ------------------ ADVANCED METHOOOOOD! ------------------------
 
