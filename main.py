@@ -10,7 +10,7 @@ from qaei_missionandemissions_helpers import (dms_to_deg, isa, calc_LTO, cruise_
 from qaei_ADVANCEDmissionandemissions_helpers import (nvPM_EI_MEEM, load_ps_params, ps_cruise_performance, ps_cruise_fuel,
                                                       gc_positions, grid_trajectory)
 from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission, calc_area, run_ctm, calc_burden, calc_column, calc_exposure, process_atmos, calc_co2eq, plot_grid_map, plot_sfc_cs)
-from qaei_contrailmodelling_helpers import (p_sat_liquid, p_sat_ice, mixing_line, estimate_critical_temperature, survival_fraction, predict_contrail)
+from qaei_contrailmodelling_helpers import (p_sat_liquid, p_sat_ice, mixing_line, estimate_critical_temperature, survival_fraction, predict_contrail, load_contrails, contrail_co2eq, plot_monthly_ef)
 
 # ---------------- Scenario ----------------
 airline = "Legacy"
@@ -254,6 +254,24 @@ N_ice_SAF, _ = predict_contrail(T_pc[:2], p_pc[:2], RHi_pc[:2], eta_basic, fuel_
                                 wingspan, 0.5 * EI_nvPM_num_cruise)
 print(f"  SAF / BAU surviving crystals: RHi 110% = {N_ice_SAF[0] / N_ice[0]:.3f} (expect 0.657), "
       f"RHi 120% = {N_ice_SAF[1] / N_ice[1]:.3f} (expect 0.550)")
+
+# ---------------- Contrails: basic method (pre-calculated CoCiP data) ----------------
+ef_flights, t_flights, dist_contrail_km = load_contrails("QAEI_Contrails", data_name)   # [J], [datetime64], [km]
+contrails = contrail_co2eq(ef_flights, flights_per_year)                # return leg assumed same as outbound
+print("\nContrails (pre-calculated CoCiP, basic method; return leg assumed same as outbound):")
+print(f"  Flights simulated: {contrails['n_flights_sim']} ({t_flights[0]} to {t_flights[-1]}) (expect 365)")
+print(f"  EF per flight: mean {contrails['ef_mean_J']:.4e} J, std {contrails['ef_std_J']:.4e} J "
+      f"(expect -6.6712e+12, 1.3373e+14)")
+print(f"  Warming {contrails['frac_warming_pct']:.2f}% | cooling {contrails['frac_cooling_pct']:.2f}% | "
+      f"none {contrails['frac_none_pct']:.2f}% (expect 41.64, 52.05, 6.30)")
+print(f"  Per flight: {contrails['co2eq_per_flight_t']:.2f} +/- {contrails['co2eq_per_flight_std_t']:.1f} tCO2eq "
+      f"(expect -1.98 +/- 39.7)")
+print(f"  Annual ({flights_per_year} flights): {contrails['co2eq_annual_t']:.1f} +/- {contrails['co2eq_annual_se_t']:.1f} "
+      f"tCO2eq/yr (expect -1445.2 +/- 1516.3)")
+_, _, ef_mon_mean, ef_mon_std = plot_monthly_ef(ef_flights, t_flights, dist_contrail_km, "Contrails_monthly.png")
+print("  Monthly mean EF [GJ/km]:", np.round(ef_mon_mean, 2))    # expect [14.15 -14.17 -6.31 -6.59 3.4 10.08 8.18 3.13 -2.08 -10.56 -13.21 -2.98]
+print("  Monthly std  EF [GJ/km]:", np.round(ef_mon_std, 1))     # expect [36. 26.2 20.7 23.4 30.9 22.5 17.3 20. 28.7 19.1 24.6 20.]
+print("Saved Contrails_monthly.png")
 
 # ----------------------------------------------------------------
 # ------------------ ADVANCED METHOOOOOD! ------------------------

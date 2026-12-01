@@ -4,6 +4,7 @@
 
 import numpy as np
 from lu2025_contrail_properties import contrail_param      # LU2025 Supplement reference implementation
+import matplotlib.pyplot as plt
 
 # Tutorial 3: Finding saturation pressure of ice and liquid based on temperature
 
@@ -94,3 +95,73 @@ def predict_contrail(T, p, RHi, eta, fuel_flow, V, mass, wingspan, EI_nvPM_num):
     N_ice = np.where((RHi > 1.0) & (dT_SAC < 0.0), N_ice, 0.0)          # persistence (ISSR) and formation (SAC) [#/m]
 
     return N_ice, dT_SAC
+
+import os                                                               # add with the other imports at the top
+
+# Processing the pre-calculated contrail data (CoCiP runs supplied on Canvas)
+
+def load_contrails(contrail_dir, data_name):
+    """Return contrail energy forcing per flight ef [J], departure times and simulated route distance [km] for all 12 monthly files
+    (<data_name>_01.npz ... _12.npz; one LHR->BOS flight per day, 09:00 local, 2019)."""
+    ef, time = [], []
+    for month in range(1, 13):
+        d = np.load(os.path.join(contrail_dir, f"{data_name}_{month:02d}.npz"))
+        ef.append(d["ef"])                                              # energy forcing per flight [J]
+        time.append(d["time"])                                          # departure time [datetime64]
+    return np.concatenate(ef), np.concatenate(time), float(d["distance_in_km"])   # same route in every file [km]
+
+
+def contrail_co2eq(ef, flights_per_year, ERF_over_RF=0.42, AGWP_CO2=8.8e-14, A_earth=5.1e14):
+    """Return contrail climate metrics from per-flight energy forcing ef [J] (Teoh et al. 2020 conversion, Tutorial 3 slide):
+    tCO2eq = EF * (ERF/RF) / (AGWP_CO2,100 [W m-2 yr kg-1] * A_earth [m2] * s/yr) / 1000.
+    Assumes the unsimulated BOS->LHR return leg has the same EF distribution as the simulated LHR->BOS leg,
+    so the annual total = mean EF x flights_per_year. Warming/cooling fractions are of simulated flights."""
+    s_per_yr = 365 * 24 * 3600                                          # [s/yr]
+    t_per_J = ERF_over_RF / (AGWP_CO2 * A_earth * s_per_yr) / 1e3       # tCO2eq per joule of contrail EF [t/J]
+
+    n = ef.size                                                         # number of simulated flights [-]
+    ef_mean = ef.mean()                                                 # [J/flight]
+    ef_std = ef.std(ddof=1)                                             # flight-to-flight spread [J/flight]
+    ef_sem = ef_std / np.sqrt(n)                                        # standard error of the mean [J/flight]
+
+    return {
+        "n_flights_sim": n,
+        "ef_mean_J": ef_mean,
+        "ef_std_J": ef_std,
+        "frac_warming_pct": 100 * np.mean(ef > 0),                      # net warming contrail [%]
+        "frac_cooling_pct": 100 * np.mean(ef < 0),                      # net cooling contrail [%]
+        "frac_none_pct": 100 * np.mean(ef == 0),                        # no persistent contrail [%]
+        "co2eq_per_flight_t": ef_mean * t_per_J,                        # [tCO2eq/flight]
+        "co2eq_per_flight_std_t": ef_std * t_per_J,                     # [tCO2eq/flight]
+        "co2eq_annual_t": ef_mean * t_per_J * flights_per_year,         # [tCO2eq/yr]
+        "co2eq_annual_se_t": ef_sem * t_per_J * flights_per_year,       # 1 standard error [tCO2eq/yr]
+    }
+
+def plot_monthly_ef(ef, time, distance_km, filename):
+    """Plot contrail energy forcing per flight by month: every simulated flight (grey), monthly mean (blue) and +/-1 std (band).
+    Units GJ per km flown, as on the Tutorial 3 "four cases" slide. ef [J], time [datetime64], distance_km [km]."""
+    ef_km = ef / distance_km / 1e9                                      # energy forcing per km flown [GJ/km]
+    month = time.astype("datetime64[M]").astype(int) % 12 + 1          # calendar month 1-12 [-]
+    months = np.arange(1, 13)
+    mean = np.array([ef_km[month == m].mean() for m in months])         # [GJ/km]
+    std = np.array([ef_km[month == m].std(ddof=1) for m in months])     # [GJ/km]
+
+    rng = np.random.default_rng(0)                                      # fixed jitter so the figure is reproducible
+    f, ax = plt.subplots(figsize=(8, 4.5))
+    ax.axhline(0, color="#666666", lw=1, zorder=1)                      # zero line: warming above, cooling below
+    ax.scatter(month + rng.uniform(-0.2, 0.2, month.size), ef_km, s=10, color="#b3b3b3",
+               label="Individual flights", zorder=2)
+    ax.fill_between(months, mean - std, mean + std, color="#b6d5f8", alpha=0.6, lw=0,
+                    label="± 1 std dev", zorder=3)
+    ax.plot(months, mean, color="#257de0", lw=2, marker="o", ms=6, zorder=4, label="Monthly mean")
+    ax.set_xticks(months)
+    ax.set_xticklabels(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])
+    ax.set_xlabel("Month (2019)")
+    ax.set_ylabel("Contrail energy forcing [GJ km$^{-1}$ per flight]")
+    ax.set_title("Contrail energy forcing, LHR-BOS (A321neo, CoCiP pre-calculated)")
+    ax.grid(axis="y", color="#e6e6e6", lw=0.8, zorder=0)
+    for side in ["top", "right"]:
+        ax.spines[side].set_visible(False)
+    ax.legend(frameon=False, loc="upper right")
+    f.savefig(filename, dpi=200, bbox_inches="tight")
+    return f, ax, mean, std
