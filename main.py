@@ -24,7 +24,8 @@ days_per_year = 365
 
 # ---------------- Paths (python3 main.py path/to/data as given in Dr. Eastham spec) ----------------
 data_dir = sys.argv[1] if len(sys.argv) > 1 else "."                    # folder holding Emissions, GC_Output, QAEI_Contrails
-results_basic = make_results_dir("Results_Basic")                       # basic-method outputs
+results_basic = make_results_dir("Results_Basic")                       # basic-method outputs (spec: numerical.dat + 3 maps)
+figures_dir = make_results_dir("Figures")                               # extra figures for the report and reference checks for marker (not spec outputs)
 
 # ---------------- Aircraft: Airbus A321neo ----------------
 aircraft = "Airbus A321neo"
@@ -184,99 +185,59 @@ print("Saved Ozone.png and PM.png")
 # ---------------- Tutorial 3 ------------------
 # ----------------------------------------------
 
-# Saturation vapour pressures (WMO approximations): check against hand-calculated values
-print("\nSaturation vapour pressure check:")
-T_test = np.array([220.0, 230.0, 240.0, 273.15])                        # [K]
-e_sl_expected = np.array([4.418, 13.64, 37.85, 611.21])                 # [Pa]
-e_si_expected = np.array([2.655, 8.955, 27.29, 611.31])                 # [Pa]
-for T, el, ei, el_x, ei_x in zip(T_test, p_sat_liquid(T_test), p_sat_ice(T_test), e_sl_expected, e_si_expected):
-    print(f"  T = {T:.2f} K | e_s,l = {el:.3f} Pa (expect {el_x}) | e_s,i = {ei:.3f} Pa (expect {ei_x}) | ratio l/i = {el / ei:.3f}")
+# Contrail formation at cruise: saturation vapour pressures (WMO approximations)
+e_sl_cruise = p_sat_liquid(T_cruise)                                    # saturation over liquid water at cruise [Pa]
+e_si_cruise = p_sat_ice(T_cruise)                                       # saturation over ice at cruise [Pa]
+print("\nCruise saturation vapour pressure (liquid):", e_sl_cruise, "Pa")
+print("Cruise saturation vapour pressure (ice):", e_si_cruise, "Pa")
 
-# At cruise (ISA, 36,000 ft)
-print(f"  Cruise T = {T_cruise:.2f} K: e_s,l = {p_sat_liquid(T_cruise):.3f} Pa, e_s,i = {p_sat_ice(T_cruise):.3f} Pa")
-
-# Mixing line gradient: check against hand-calculated values (Q = 44 MJ/kg)
-print("\nMixing line gradient check:")
-eta_basic = 0.3                                                         # overall efficiency, same as Breguet [-]
+# Mixing line gradient (Q = 44 MJ/kg, overall efficiency as Breguet)
+eta_basic = 0.3                                                         # overall propulsion efficiency [-]
 G_cruise = mixing_line(p_cruise, eta_basic)                             # [Pa/K]
-print(f"  Cruise (p = {p_cruise:.0f} Pa, eta = {eta_basic}): G = {G_cruise:.4f} Pa/K (expect 1.4772)")
-print(f"  Cruise (eta = 0.336, PS end-of-cruise): G = {mixing_line(p_cruise, 0.336):.4f} Pa/K (expect 1.5572)")
-p_test = np.array([20000.0, 30000.0])                                   # [Pa]
-print("  p = 20000, 30000 Pa:", mixing_line(p_test, eta_basic), "Pa/K (expect 1.2997, 1.9496)")
-print("  G <= 2 Pa/K (Gierens 2021 fit valid)?", G_cruise <= 2.0)
+print("Mixing line gradient G:", G_cruise, "Pa/K")
 
-# SAC threshold temperature: reproduce the "Some examples" slide table + cruise case (eta = 0.3, Q = 44 MJ/kg)
-print("\nSAC check (dT_SAC = T_amb - T_LC; < 0 means a contrail forms):")
-T_amb = np.array([220.0, 230.0, 240.0, T_cruise])                       # [K]
-p_amb = np.array([200e2, 300e2, 250e2, p_cruise])                       # [Pa]
-RHi = np.array([0.99, 1.10, 1.05, 1.10])                                # [-]
-dT_expected = [-1.60, 1.55, 0.71, -5.25]                                # [K] (slide handwritten: -1.5, +1.6, +0.6)
+# Schmidt-Appleman criterion at cruise for a representative ice-supersaturated region (assumed RHi = 110%)
+RHi_cruise = 1.10                                                       # assumed ambient RHi in an ISSR [-]
+p_h2o_cruise = RHi_cruise * e_si_cruise                                 # ambient water partial pressure [Pa]
+T_LM_cruise, T_LC_cruise = estimate_critical_temperature(G_cruise, p_h2o_cruise)   # Gierens (2021) [K]
+dT_SAC_cruise = T_cruise - T_LC_cruise                                  # < 0 means a contrail forms [K]
+_, T_min_cruise = estimate_critical_temperature(G_cruise, 0.0)          # dry-air threshold (Gierens 2021 Eq. 22) [K]
+print("SAC maximum threshold temperature T_LM:", T_LM_cruise, "K")
+print("SAC threshold temperature T_LC (RHi = 110%):", T_LC_cruise, "K")
+print("SAC dry-air threshold temperature T_min:", T_min_cruise, "K")
+print("dT_SAC at cruise (RHi = 110%):", dT_SAC_cruise, "K")
 
-p_h2o = RHi * p_sat_ice(T_amb)                                          # ambient water partial pressure [Pa]
-G = mixing_line(p_amb, eta_basic)                                       # [Pa/K]
-T_LM, T_LC = estimate_critical_temperature(G, p_h2o)                    # [K]
-dT_SAC = T_amb - T_LC                                                   # [K]
-for i in range(len(T_amb)):
-    print(f"  T = {T_amb[i]:.2f} K, p = {p_amb[i] / 100:.0f} hPa, RHi = {RHi[i] * 100:.0f}% | G = {G[i]:.4f} Pa/K | "
-          f"p_h2o = {p_h2o[i]:.3f} Pa | T_LM = {T_LM[i]:.2f} K | T_LC = {T_LC[i]:.2f} K | "
-          f"dT_SAC = {dT_SAC[i]:+.2f} K (expect {dT_expected[i]:+.2f}) | forms: {dT_SAC[i] < 0} | ISSR: {RHi[i] > 1}")
-
-# Dry-air limit (Gierens 2021 Eq. 22): T_min = T_LM - e_s,l(T_LM)/G
-_, T_min_cruise = estimate_critical_temperature(G_cruise, 0.0)
-print(f"  Cruise dry-air threshold T_min = {T_min_cruise:.2f} K (expect 220.76)")
-
-# Activation and vortex survival (LU2025): cruise conditions, three humidity/SAC cases
-print("\nSurvival fraction check (cruise T and p, basic-method inputs):")
-V_cruise = flight_dist_total / flight_time                              # true airspeed, same as cruise_mission [m/s]
+# Early plume model: activation (Brauer 2021 / Teoh 2022) and vortex survival (LU2025 Supplement code)
+V_cruise = flight_dist_total / flight_time                              # true airspeed [m/s]
 fuel_flow_cruise = fuel_cruise / flight_time                            # whole aircraft [kg/s]
 mass_mid = mass_end + fuel_cruise / 2                                   # mid-cruise mass (assumption) [kg]
-print(f"  V = {V_cruise:.2f} m/s | fuel flow = {fuel_flow_cruise:.4f} kg/s | mid-cruise mass = {mass_mid:.0f} kg")
+f_a, f_Ns, f_surv = survival_fraction(dT_SAC_cruise, T_cruise, p_cruise, RHi_cruise, fuel_flow_cruise, V_cruise,
+                                      mass_mid, wingspan, EI_nvPM_num_cruise)   # [-]
+N_ice_cruise, _ = predict_contrail(T_cruise, p_cruise, RHi_cruise, eta_basic, fuel_flow_cruise, V_cruise, mass_mid,
+                                   wingspan, EI_nvPM_num_cruise)        # surviving ice crystals [#/m]
+print("Activation fraction f_a:", f_a)
+print("Vortex survival fraction f_Ns:", f_Ns)
+print("Surviving ice crystals per metre (RHi = 110%):", float(N_ice_cruise), "#/m")
 
-RHi_sf = np.array([1.10, 1.00, 1.20])                                   # [-]
-dT_sf = np.array([-5.25, -5.25, -1.0])                                  # [K]
-expected = [(0.9965, 0.3277, 0.3266), (0.9965, 0.0041, 0.0041), (0.7568, 0.7605, 0.5755)]   # LU2025 Supplement code (version 3)
-f_a, f_Ns, f_surv = survival_fraction(dT_sf, T_cruise, p_cruise, RHi_sf, fuel_flow_cruise, V_cruise, mass_mid,
-                                      wingspan, EI_nvPM_num_cruise)
-for i in range(len(RHi_sf)):
-    print(f"  RHi = {RHi_sf[i] * 100:.0f}%, dT_SAC = {dT_sf[i]:+.2f} K | f_a = {f_a[i]:.4f} | f_Ns = {f_Ns[i]:.4f} | "
-          f"f_a*f_Ns = {f_surv[i]:.4f} (expect {expected[i]})")
-N_ice = fuel_flow_cruise / V_cruise * EI_nvPM_num_cruise * f_surv[0]    # surviving ice crystals per metre (RHi 110%) [#/m]
-print(f"  Surviving ice crystals (RHi 110%): {N_ice:.3e} per m (expect ~1.418e11)")
+# SAF scenario (spec: 50% fewer particles): surviving ice crystals relative to BAU
+N_ice_SAF, _ = predict_contrail(T_cruise, p_cruise, RHi_cruise, eta_basic, fuel_flow_cruise, V_cruise, mass_mid,
+                                wingspan, 0.5 * EI_nvPM_num_cruise)     # [#/m]
+print("SAF / BAU surviving ice crystals (RHi = 110%):", float(N_ice_SAF / N_ice_cruise))
 
-# Simple EPM: form + persist checks and surviving crystal count
-print("\npredict_contrail check (eta = 0.3, cruise aircraft inputs):")
-T_pc = np.array([T_cruise, T_cruise, T_cruise, 220.0, 230.0, 225.0])    # [K]
-p_pc = np.array([p_cruise, p_cruise, p_cruise, 20000.0, 30000.0, 25000.0])   # [Pa]
-RHi_pc = np.array([1.10, 1.20, 1.00, 0.99, 1.10, 1.15])                 # [-]
-N_expected = [1.4165e11, 3.1532e11, 0.0, 0.0, 0.0, 1.1054e11]           # [#/m] (LU2025 Supplement code, version 3)
-N_ice, dT_pc = predict_contrail(T_pc, p_pc, RHi_pc, eta_basic, fuel_flow_cruise, V_cruise, mass_mid,
-                                wingspan, EI_nvPM_num_cruise)
-for i in range(len(T_pc)):
-    print(f"  T = {T_pc[i]:.2f} K, p = {p_pc[i]:.0f} Pa, RHi = {RHi_pc[i] * 100:.0f}% | dT_SAC = {dT_pc[i]:+.2f} K | "
-          f"forms: {dT_pc[i] < 0} | persists: {RHi_pc[i] > 1} | N_ice = {N_ice[i]:.4e} /m (expect {N_expected[i]:.4e})")
-
-# SAF scenario preview (spec: 50% fewer particles): halve EI_nvPM_num
-N_ice_SAF, _ = predict_contrail(T_pc[:2], p_pc[:2], RHi_pc[:2], eta_basic, fuel_flow_cruise, V_cruise, mass_mid,
-                                wingspan, 0.5 * EI_nvPM_num_cruise)
-print(f"  SAF / BAU surviving crystals: RHi 110% = {N_ice_SAF[0] / N_ice[0]:.3f} (expect 0.657), "
-      f"RHi 120% = {N_ice_SAF[1] / N_ice[1]:.3f} (expect 0.550)")
-
-# ---------------- Contrails: basic method (pre-calculated CoCiP data) ----------------
+# Contrail climate impact: pre-calculated CoCiP data (basic method), return leg assumed same as outbound
 ef_flights, t_flights, dist_contrail_km = load_contrails(os.path.join(data_dir, "QAEI_Contrails"), data_name)   # [J], [datetime64], [km]
-contrails = contrail_co2eq(ef_flights, flights_per_year)                # return leg assumed same as outbound
-print("\nContrails (pre-calculated CoCiP, basic method; return leg assumed same as outbound):")
-print(f"  Flights simulated: {contrails['n_flights_sim']} ({t_flights[0]} to {t_flights[-1]}) (expect 365)")
-print(f"  EF per flight: mean {contrails['ef_mean_J']:.4e} J, std {contrails['ef_std_J']:.4e} J "
-      f"(expect -6.6712e+12, 1.3373e+14)")
-print(f"  Warming {contrails['frac_warming_pct']:.2f}% | cooling {contrails['frac_cooling_pct']:.2f}% | "
-      f"none {contrails['frac_none_pct']:.2f}% (expect 41.64, 52.05, 6.30)")
-print(f"  Per flight: {contrails['co2eq_per_flight_t']:.2f} +/- {contrails['co2eq_per_flight_std_t']:.1f} tCO2eq "
-      f"(expect -1.98 +/- 39.7)")
-print(f"  Annual ({flights_per_year} flights): {contrails['co2eq_annual_t']:.1f} +/- {contrails['co2eq_annual_se_t']:.1f} "
-      f"tCO2eq/yr (expect -1445.2 +/- 1516.3)")
-_, _, ef_mon_mean, ef_mon_std = plot_monthly_ef(ef_flights, t_flights, dist_contrail_km, os.path.join(results_basic, "Contrails_monthly.png"))
-print("  Monthly mean EF [GJ/km]:", np.round(ef_mon_mean, 2))    # expect [14.15 -14.17 -6.31 -6.59 3.4 10.08 8.18 3.13 -2.08 -10.56 -13.21 -2.98]
-print("  Monthly std  EF [GJ/km]:", np.round(ef_mon_std, 1))     # expect [36. 26.2 20.7 23.4 30.9 22.5 17.3 20. 28.7 19.1 24.6 20.]
+contrails = contrail_co2eq(ef_flights, flights_per_year)
+print("\nContrail flights simulated:", contrails["n_flights_sim"])
+print("Contrail energy forcing per flight (mean):", contrails["ef_mean_J"], "J")
+print("Contrail energy forcing per flight (std):", contrails["ef_std_J"], "J")
+print("Flights with net warming contrail:", contrails["frac_warming_pct"], "%")
+print("Flights with net cooling contrail:", contrails["frac_cooling_pct"], "%")
+print("Flights with no persistent contrail:", contrails["frac_none_pct"], "%")
+print("Contrail climate impact (annual):", contrails["co2eq_annual_t"], "tCO2eq/yr")
+print("Contrail climate impact (1 standard error):", contrails["co2eq_annual_se_t"], "tCO2eq/yr")
+
+# Monthly contrail energy forcing figure (for the report)
+plot_monthly_ef(ef_flights, t_flights, dist_contrail_km, os.path.join(figures_dir, "Contrails_monthly.png"))
 print("Saved Contrails_monthly.png")
 
 # ---------------- Results_Basic/numerical.dat ----------------
@@ -288,9 +249,10 @@ numerical_basic = [
     ("Total change in global ozone burden",                      impacts["dO3_burden_kg"] / 1e9,         "Tg"),
     ("Ozone mortalities worldwide",                              None,                                   "deaths/yr"),
     ("PM2.5 mortalities worldwide",                              None,                                   "deaths/yr"),
-    ("Climate impact, CO2 + NOx (GWP100)",                       CO2eq_total / 1e3,                      "tCO2eq/yr"),
+    ("Climate impact, CO2",                                      CO2_yr / 1e3,                           "tCO2eq/yr"),
+    ("Climate impact, NOx (GWP100 = 34.7, Lee et al. 2020)",     NOx_CO2eq / 1e3,                        "tCO2eq/yr"),
+    ("Climate impact, CO2 + NOx",                                CO2eq_total / 1e3,                      "tCO2eq/yr"),
     ("Climate impact, contrails (GWP100, Teoh et al. 2020)",     contrails["co2eq_annual_t"],            "tCO2eq/yr"),
-    ("  1 standard error of contrail climate impact",            contrails["co2eq_annual_se_t"],         "tCO2eq/yr"),
     ("Fraction of annual flights with net cooling contrail",     contrails["frac_cooling_pct"],          "%"),
     ("Fraction of annual flights with net warming contrail",     contrails["frac_warming_pct"],          "%"),
     ("Fraction of annual flights with no persistent contrail",   contrails["frac_none_pct"],             "%"),
