@@ -228,7 +228,7 @@ print(f"  V = {V_cruise:.2f} m/s | fuel flow = {fuel_flow_cruise:.4f} kg/s | mid
 
 RHi_sf = np.array([1.10, 1.00, 1.20])                                   # [-]
 dT_sf = np.array([-5.25, -5.25, -1.0])                                  # [K]
-expected = [(0.9965, 0.3280, 0.3268), (0.9965, 0.0042, 0.0041), (0.7568, 0.7606, 0.5756)]
+expected = [(0.9965, 0.3277, 0.3266), (0.9965, 0.0041, 0.0041), (0.7568, 0.7605, 0.5755)]   # LU2025 Supplement code (version 3)
 f_a, f_Ns, f_surv = survival_fraction(dT_sf, T_cruise, p_cruise, RHi_sf, fuel_flow_cruise, V_cruise, mass_mid,
                                       wingspan, EI_nvPM_num_cruise)
 for i in range(len(RHi_sf)):
@@ -242,7 +242,7 @@ print("\npredict_contrail check (eta = 0.3, cruise aircraft inputs):")
 T_pc = np.array([T_cruise, T_cruise, T_cruise, 220.0, 230.0, 225.0])    # [K]
 p_pc = np.array([p_cruise, p_cruise, p_cruise, 20000.0, 30000.0, 25000.0])   # [Pa]
 RHi_pc = np.array([1.10, 1.20, 1.00, 0.99, 1.10, 1.15])                 # [-]
-N_expected = [1.4175e11, 3.1538e11, 0.0, 0.0, 0.0, 1.1056e11]           # [#/m]
+N_expected = [1.4165e11, 3.1532e11, 0.0, 0.0, 0.0, 1.1054e11]           # [#/m] (LU2025 Supplement code, version 3)
 N_ice, dT_pc = predict_contrail(T_pc, p_pc, RHi_pc, eta_basic, fuel_flow_cruise, V_cruise, mass_mid,
                                 wingspan, EI_nvPM_num_cruise)
 for i in range(len(T_pc)):
