@@ -10,7 +10,7 @@ from qaei_missionandemissions_helpers import (dms_to_deg, isa, calc_LTO, cruise_
 from qaei_ADVANCEDmissionandemissions_helpers import (nvPM_EI_MEEM, load_ps_params, ps_cruise_performance, ps_cruise_fuel,
                                                       gc_positions, grid_trajectory)
 from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission, calc_area, run_ctm, calc_burden, calc_column, calc_exposure, process_atmos, calc_co2eq, plot_grid_map, plot_sfc_cs)
-from qaei_contrailmodelling_helpers import (p_sat_liquid, p_sat_ice, mixing_line, estimate_critical_temperature, survival_fraction)
+from qaei_contrailmodelling_helpers import (p_sat_liquid, p_sat_ice, mixing_line, estimate_critical_temperature, survival_fraction, predict_contrail)
 
 # ---------------- Scenario ----------------
 airline = "Legacy"
@@ -236,6 +236,24 @@ for i in range(len(RHi_sf)):
           f"f_a*f_Ns = {f_surv[i]:.4f} (expect {expected[i]})")
 N_ice = fuel_flow_cruise / V_cruise * EI_nvPM_num_cruise * f_surv[0]    # surviving ice crystals per metre (RHi 110%) [#/m]
 print(f"  Surviving ice crystals (RHi 110%): {N_ice:.3e} per m (expect ~1.418e11)")
+
+# Simple EPM: form + persist checks and surviving crystal count
+print("\npredict_contrail check (eta = 0.3, cruise aircraft inputs):")
+T_pc = np.array([T_cruise, T_cruise, T_cruise, 220.0, 230.0, 225.0])    # [K]
+p_pc = np.array([p_cruise, p_cruise, p_cruise, 20000.0, 30000.0, 25000.0])   # [Pa]
+RHi_pc = np.array([1.10, 1.20, 1.00, 0.99, 1.10, 1.15])                 # [-]
+N_expected = [1.4175e11, 3.1538e11, 0.0, 0.0, 0.0, 1.1056e11]           # [#/m]
+N_ice, dT_pc = predict_contrail(T_pc, p_pc, RHi_pc, eta_basic, fuel_flow_cruise, V_cruise, mass_mid,
+                                wingspan, EI_nvPM_num_cruise)
+for i in range(len(T_pc)):
+    print(f"  T = {T_pc[i]:.2f} K, p = {p_pc[i]:.0f} Pa, RHi = {RHi_pc[i] * 100:.0f}% | dT_SAC = {dT_pc[i]:+.2f} K | "
+          f"forms: {dT_pc[i] < 0} | persists: {RHi_pc[i] > 1} | N_ice = {N_ice[i]:.4e} /m (expect {N_expected[i]:.4e})")
+
+# SAF scenario preview (spec: 50% fewer particles): halve EI_nvPM_num
+N_ice_SAF, _ = predict_contrail(T_pc[:2], p_pc[:2], RHi_pc[:2], eta_basic, fuel_flow_cruise, V_cruise, mass_mid,
+                                wingspan, 0.5 * EI_nvPM_num_cruise)
+print(f"  SAF / BAU surviving crystals: RHi 110% = {N_ice_SAF[0] / N_ice[0]:.3f} (expect 0.657), "
+      f"RHi 120% = {N_ice_SAF[1] / N_ice[1]:.3f} (expect 0.550)")
 
 # ----------------------------------------------------------------
 # ------------------ ADVANCED METHOOOOOD! ------------------------

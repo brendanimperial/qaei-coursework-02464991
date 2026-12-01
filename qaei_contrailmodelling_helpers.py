@@ -40,8 +40,6 @@ def estimate_critical_temperature(G, p_h2o):
 
 # Tutorial 3: Calculating losses in the jet and vortex regieme, two key aspects: activation and survival. Not all emitted particles will be activated. Estimates are based on observations. Vortex losses and non-soot nuclei parametrise losses as a function of vortex descent.
 
-# Tutorial 3: ice crystal activation and vortex-phase survival
-
 def survival_fraction(dT_SAC, T, p, RHi, fuel_flow, V, mass, wingspan, EI_nvPM_num, EI_H2O=1.24, N_BV=0.01):
     """Return activation fraction f_a, vortex survival fraction f_Ns and their product (post-vortex ice crystals / emitted soot).
     f_a: Teoh et al. (2022) fit to Brauer et al. (2021) (Tutorial 3 slide).
@@ -83,3 +81,25 @@ def survival_fraction(dT_SAC, T, p, RHi, fuel_flow, V, mass, wingspan, EI_nvPM_n
     f_Ns = np.clip(f_Ns, 0.0, 1.0)                                      # physical bound (arctan fit reaches 1.075 at large z_Delta) [-]
 
     return f_a, f_Ns, f_a * f_Ns
+
+# Tutorial 3: simple early plume model (EPM)
+
+def predict_contrail(T, p, RHi, eta, fuel_flow, V, mass, wingspan, EI_nvPM_num):
+    """Return surviving ice crystals per metre of flight path N_ice [#/m] (0 if no persistent contrail) and dT_SAC [K].
+    Simple EPM (Tutorial 3 slide): checks persistence (RHi > 1) and formation (SAC, dT_SAC < 0), then applies
+    activation and vortex losses via survival_fraction. N_ice = (m_f/V) * EI_nvPM_num * f_a * f_Ns (soot-only nucleation).
+    Inputs: T [K], p [Pa], RHi [-], eta [-], fuel_flow (whole aircraft) [kg/s], V [m/s], mass [kg], wingspan [m], EI_nvPM_num [#/kg]."""
+    # --- Formation: Schmidt-Appleman criterion
+    p_h2o = RHi * p_sat_ice(T)                                          # ambient water partial pressure [Pa]
+    G = mixing_line(p, eta)                                             # mixing line gradient [Pa/K]
+    _, T_LC = estimate_critical_temperature(G, p_h2o)                   # SAC threshold temperature [K]
+    dT_SAC = T - T_LC                                                   # < 0 means a contrail forms [K]
+
+    # --- Activation and vortex survival
+    _, _, f_surv = survival_fraction(dT_SAC, T, p, RHi, fuel_flow, V, mass, wingspan, EI_nvPM_num)   # [-]
+
+    # --- Surviving crystals, zeroed unless the contrail both forms and persists
+    N_ice = fuel_flow / V * EI_nvPM_num * f_surv                        # fuel per metre x soot EI x survival [#/m]
+    N_ice = np.where((RHi > 1.0) & (dT_SAC < 0.0), N_ice, 0.0)          # persistence (ISSR) and formation (SAC) [#/m]
+
+    return N_ice, dT_SAC
