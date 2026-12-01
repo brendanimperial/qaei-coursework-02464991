@@ -10,7 +10,7 @@ from qaei_missionandemissions_helpers import (dms_to_deg, isa, calc_LTO, cruise_
 from qaei_ADVANCEDmissionandemissions_helpers import (nvPM_EI_MEEM, load_ps_params, ps_cruise_performance, ps_cruise_fuel,
                                                       gc_positions, grid_trajectory)
 from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission, calc_area, run_ctm, calc_burden, calc_column, calc_exposure, process_atmos, calc_co2eq, plot_grid_map, plot_sfc_cs)
-from qaei_contrailmodelling_helpers import (p_sat_liquid, p_sat_ice, mixing_line, estimate_critical_temperature)
+from qaei_contrailmodelling_helpers import (p_sat_liquid, p_sat_ice, mixing_line, estimate_critical_temperature, survival_fraction)
 
 # ---------------- Scenario ----------------
 airline = "Legacy"
@@ -218,6 +218,24 @@ for i in range(len(T_amb)):
 # Dry-air limit (Gierens 2021 Eq. 22): T_min = T_LM - e_s,l(T_LM)/G
 _, T_min_cruise = estimate_critical_temperature(G_cruise, 0.0)
 print(f"  Cruise dry-air threshold T_min = {T_min_cruise:.2f} K (expect 220.76)")
+
+# Activation and vortex survival (LU2025): cruise conditions, three humidity/SAC cases
+print("\nSurvival fraction check (cruise T and p, basic-method inputs):")
+V_cruise = flight_dist_total / flight_time                              # true airspeed, same as cruise_mission [m/s]
+fuel_flow_cruise = fuel_cruise / flight_time                            # whole aircraft [kg/s]
+mass_mid = mass_end + fuel_cruise / 2                                   # mid-cruise mass (assumption) [kg]
+print(f"  V = {V_cruise:.2f} m/s | fuel flow = {fuel_flow_cruise:.4f} kg/s | mid-cruise mass = {mass_mid:.0f} kg")
+
+RHi_sf = np.array([1.10, 1.00, 1.20])                                   # [-]
+dT_sf = np.array([-5.25, -5.25, -1.0])                                  # [K]
+expected = [(0.9965, 0.3280, 0.3268), (0.9965, 0.0042, 0.0041), (0.7568, 0.7606, 0.5756)]
+f_a, f_Ns, f_surv = survival_fraction(dT_sf, T_cruise, p_cruise, RHi_sf, fuel_flow_cruise, V_cruise, mass_mid,
+                                      wingspan, EI_nvPM_num_cruise)
+for i in range(len(RHi_sf)):
+    print(f"  RHi = {RHi_sf[i] * 100:.0f}%, dT_SAC = {dT_sf[i]:+.2f} K | f_a = {f_a[i]:.4f} | f_Ns = {f_Ns[i]:.4f} | "
+          f"f_a*f_Ns = {f_surv[i]:.4f} (expect {expected[i]})")
+N_ice = fuel_flow_cruise / V_cruise * EI_nvPM_num_cruise * f_surv[0]    # surviving ice crystals per metre (RHi 110%) [#/m]
+print(f"  Surviving ice crystals (RHi 110%): {N_ice:.3e} per m (expect ~1.418e11)")
 
 # ----------------------------------------------------------------
 # ------------------ ADVANCED METHOOOOOD! ------------------------
