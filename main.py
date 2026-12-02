@@ -304,15 +304,6 @@ for key, label, m_end in [("table", "PS-table mass", mass_end_PS), ("card", "Dat
     print(f"    first midpoint ({tr['lat'][0]:.2f}, {tr['lon'][0]:.2f}) | last midpoint ({tr['lat'][-1]:.2f}, {tr['lon'][-1]:.2f})")
 print("  Basic (Breguet, L/D = 20, eta = 0.3):", fuel_cruise, "kg")
 
-# Gridding the PS annual cruise fuel (test - moves to Results_Advanced later)
-tr = traj_PS["table"]
-lat_c, lon_c, fuel_grid_PS = grid_trajectory(origin_coords, destination_coords, tr["s_mid"] / flight_dist_total,
-                                             tr["fuel"] * flights_per_year)                     # [kg/yr per cell]
-print("Gridded PS cruise fuel (annual):", fuel_grid_PS.sum() / 1e3, "t/yr | cells:", np.count_nonzero(fuel_grid_PS),
-      "| basic cells:", np.count_nonzero(fuel_grid))
-plot_grid_map(lat_c, lon_c, fuel_grid_PS / (calc_area(lat_c, lon_c) / 1e6), "Fuelburn_PS_test.png",
-              "Annual cruise fuel burned [kg km$^{-2}$ yr$^{-1}$]", "PS cruise fuel burn, LHR-BOS (A321neo, 2 flights/day)")
-
 # ADVANCED: NOx emissions using pyCycle:
 
 from pw1130g_pycycle import run_pw1130g_cached
@@ -338,3 +329,75 @@ for key, label in [("table", "PS-table mass"), ("card", "Data-card mass")]:
     nvPM_mass_PS[key] = EI_nvPM_mass_MEEM * traj_PS[key]["fuel"].sum() / 1e6     # [kg]
     nvPM_num_PS[key] = EI_nvPM_num_MEEM * traj_PS[key]["fuel"].sum()             # [#]
     print(f"  {label}: advanced cruise nvPM (per flight) = {nvPM_mass_PS[key]:.4f} kg | {nvPM_num_PS[key]:.3e} #")
+
+# ---------------- ADVANCED: composition, climate and outputs ----------------
+results_adv = make_results_dir("Results_Advanced")
+case = "table"                                                          # main advanced case: PS-table mass ("card" = sensitivity)
+
+fuel_adv = traj_PS[case]["fuel"].sum()                                  # cruise fuel per flight [kg]
+NOx_adv = NOx_PS[case]                                                  # cruise NOx per flight [kg]
+NOx_annual_adv = NOx_adv * flights_per_year                             # [kg/yr]
+nvPM_num_annual_adv = nvPM_num_PS[case] * flights_per_year              # [#/yr]
+print("\nADVANCED (PS fuel, pyCycle/P3T3 NOx, MEEM nvPM):")
+print("NOx (cruise, annual):", NOx_annual_adv / 1e3, "t/yr")
+
+# Fuelburn.png from the PS trajectory (gridded along the route)
+tr = traj_PS[case]
+lat_c, lon_c, fuel_grid_adv = grid_trajectory(origin_coords, destination_coords, tr["s_mid"] / flight_dist_total,
+                                              tr["fuel"] * flights_per_year)                    # [kg/yr per cell]
+plot_grid_map(lat_c, lon_c, fuel_grid_adv / (calc_area(lat_c, lon_c) / 1e6), os.path.join(results_adv, "Fuelburn.png"),
+              "Annual cruise fuel burned [kg km$^{-2}$ yr$^{-1}$]", "PS cruise fuel burn, LHR-BOS (A321neo, 2 flights/day)")
+
+# CTM scaled by advanced NOx
+scale_adv, delta_adv, base_adv = run_ctm(os.path.join(data_dir, "Emissions", f"{data_name}.nc"),
+                                         os.path.join(data_dir, "GC_Output", "atlantic_data_v2.npz"),
+                                         os.path.join(data_dir, "GC_Output", "base_data_v2.npz"), NOx_annual_adv)
+impacts_adv = process_atmos(delta_adv, base_adv, os.path.join(data_dir, "GC_Output", "Population_2015_c48.nc"))
+print("Scale factor:", scale_adv)
+print("Change in global O3 burden:", impacts_adv["dO3_burden_kg"] / 1e3, "t")
+print("Change in surface O3 exposure:", impacts_adv["dO3_sfc_exposure_ppbv"] * 1e3, "pptv")
+print("Change in surface PM2.5 exposure:", impacts_adv["dPM_sfc_exposure_ugm3"] * 1e3, "ng/m3")
+
+# CO2 + NOx climate impact
+fuel_yr_adv, CO2_yr_adv, NOx_yr_adv, NOx_CO2eq_adv, CO2eq_total_adv = calc_co2eq(fuel_adv, NOx_adv, flights_per_year)
+print("Total CO2e (CO2 + NOx):", CO2eq_total_adv / 1e3, "t/yr")
+
+# Ozone.png and PM.png
+f, ax, _, _ = plot_sfc_cs(grid_data, delta_adv["mean_sfc_O3"] * 1e12, "Change in surface O$_3$ [pptv]",
+                          "Change in annual mean surface ozone, LHR-BOS (advanced)")
+f.savefig(os.path.join(results_adv, "Ozone.png"), dpi=200, bbox_inches="tight")
+f, ax, _, _ = plot_sfc_cs(grid_data, delta_adv["mean_sfc_PM"] * 1e3, "Change in surface PM$_{2.5}$ [ng m$^{-3}$]",
+                          "Change in annual mean surface PM$_{2.5}$, LHR-BOS (advanced)")
+f.savefig(os.path.join(results_adv, "PM.png"), dpi=200, bbox_inches="tight")
+
+# Results_Advanced/numerical.dat (contrails unchanged: advanced set is Emissions)
+numerical_adv = [
+    ("Annual cruise fuel burn",                                  fuel_yr_adv,                            "kg/yr"),
+    ("Annual cruise CO2 emissions",                              CO2_yr_adv,                             "kg CO2/yr"),
+    ("Annual cruise NOx emissions",                              NOx_annual_adv,                         "kg NOx/yr (NO2 basis)"),
+    ("Annual cruise nvPM emissions (number)",                    nvPM_num_annual_adv,                    "particles/yr"),
+    ("Total change in global ozone burden",                      impacts_adv["dO3_burden_kg"] / 1e9,     "Tg"),
+    ("Ozone mortalities worldwide",                              None,                                   "deaths/yr"),
+    ("PM2.5 mortalities worldwide",                              None,                                   "deaths/yr"),
+    ("Climate impact, CO2",                                      CO2_yr_adv / 1e3,                       "tCO2eq/yr"),
+    ("Climate impact, NOx (GWP100 = 34.7, Lee et al. 2020)",     NOx_CO2eq_adv / 1e3,                    "tCO2eq/yr"),
+    ("Climate impact, CO2 + NOx",                                CO2eq_total_adv / 1e3,                  "tCO2eq/yr"),
+    ("Climate impact, contrails (GWP100, Teoh et al. 2020)",     contrails["co2eq_annual_t"],            "tCO2eq/yr"),
+    ("Fraction of annual flights with net cooling contrail",     contrails["frac_cooling_pct"],          "%"),
+    ("Fraction of annual flights with net warming contrail",     contrails["frac_warming_pct"],          "%"),
+    ("Fraction of annual flights with no persistent contrail",   contrails["frac_none_pct"],             "%"),
+    ("Monetary value, climate: CO2",                             None,                                   "GBP/yr"),
+    ("Monetary value, climate: NOx",                             None,                                   "GBP/yr"),
+    ("Monetary value, climate: contrails",                       None,                                   "GBP/yr"),
+    ("Monetary value, air quality: ozone",                       None,                                   "GBP/yr"),
+    ("Monetary value, air quality: PM2.5",                       None,                                   "GBP/yr"),
+    ("Monetary value, total",                                    None,                                   "GBP/yr"),
+]
+header_adv = (f"QAEI coursework - ADVANCED method (Set 1: Emissions)\n"
+              f"{airline} airline, {aircraft}, {n_engines} x {engine}, {origin}-{destination}, "
+              f"{flights_per_year} flights/yr (one round trip per day), cruise emissions only\n"
+              f"Fuel: Poll-Schumann (PS-table mass); NOx: pyCycle PW1130G + P3T3; nvPM: MEEM\n"
+              f"Contrails: pre-calculated CoCiP (as basic)\n"
+              f"TBD = computed in Tutorial 4 (impact)")
+write_numerical(os.path.join(results_adv, "numerical.dat"), numerical_adv, header_adv)
+print(f"Saved {os.path.join(results_adv, 'numerical.dat')} and maps")

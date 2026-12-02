@@ -1,0 +1,25 @@
+# QAEI coursework - ADVANCED method (Set 1: Emissions)
+# Legacy airline, Airbus A321neo, 2 x Pratt & Whitney PW1130G-JM (TALON X, Block-D), LHR-BOS, 730 flights/yr (one round trip per day), cruise emissions only
+# Fuel: Poll-Schumann (PS-table mass); NOx: pyCycle PW1130G + P3T3; nvPM: MEEM
+# Contrails: pre-calculated CoCiP (as basic)
+# TBD = computed in Tutorial 4 (impact)
+Annual cruise fuel burn                                           1.02757e+07  kg/yr
+Annual cruise CO2 emissions                                       3.24712e+07  kg CO2/yr
+Annual cruise NOx emissions                                            125568  kg NOx/yr (NO2 basis)
+Annual cruise nvPM emissions (number)                             1.21624e+21  particles/yr
+Total change in global ozone burden                               0.000309035  Tg
+Ozone mortalities worldwide                                               TBD  deaths/yr
+PM2.5 mortalities worldwide                                               TBD  deaths/yr
+Climate impact, CO2                                                   32471.2  tCO2eq/yr
+Climate impact, NOx (GWP100 = 34.7, Lee et al. 2020)                  4357.21  tCO2eq/yr
+Climate impact, CO2 + NOx                                             36828.4  tCO2eq/yr
+Climate impact, contrails (GWP100, Teoh et al. 2020)                 -1445.17  tCO2eq/yr
+Fraction of annual flights with net cooling contrail                  52.0548  %
+Fraction of annual flights with net warming contrail                  41.6438  %
+Fraction of annual flights with no persistent contrail                6.30137  %
+Monetary value, climate: CO2                                              TBD  GBP/yr
+Monetary value, climate: NOx                                              TBD  GBP/yr
+Monetary value, climate: contrails                                        TBD  GBP/yr
+Monetary value, air quality: ozone                                        TBD  GBP/yr
+Monetary value, air quality: PM2.5                                        TBD  GBP/yr
+Monetary value, total                                                     TBD  GBP/yr
