@@ -5,3 +5,5 @@ __pycache__/
 Emissions/
 GC_Output/
 QAEI_Contrails/
+*_out/
+*.out
