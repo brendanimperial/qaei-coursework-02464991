@@ -326,3 +326,15 @@ for key, label in [("table", "PS-table mass"), ("card", "Data-card mass")]:
     NOx_step_PS[key], NOx_PS[key], EI_NOx_PS[key] = calc_NOx_trajectory(
         tr["thrust"] / n_engines / 1e3, tr["fuel"], res['Fn_CR'], EI_cr)      # thrust per engine [kN], step fuel [kg]
     print(f"  {label}: advanced cruise NOx (per flight) = {NOx_PS[key]:.1f} kg | mean EI = {EI_NOx_PS[key]:.2f} g/kg")
+
+# ADVANCED: nvPM emissions (kg and #) using MEEM along the PS trajectory
+
+EI_nvPM_mass_MEEM, EI_nvPM_num_MEEM = nvPM_EI_MEEM(np.array([EI_nvPM_mass_LTO, EI_nvPM_num_LTO]),
+                                                   mach_cruise, T_cruise, p_cruise, OPR)   # [mg/kg], [#/kg]
+print(f"MEEM cruise EI nvPM: mass = {EI_nvPM_mass_MEEM:.3f} mg/kg | number = {EI_nvPM_num_MEEM:.3e} #/kg")
+
+nvPM_mass_PS, nvPM_num_PS = {}, {}
+for key, label in [("table", "PS-table mass"), ("card", "Data-card mass")]:
+    nvPM_mass_PS[key] = EI_nvPM_mass_MEEM * traj_PS[key]["fuel"].sum() / 1e6     # [kg]
+    nvPM_num_PS[key] = EI_nvPM_num_MEEM * traj_PS[key]["fuel"].sum()             # [#]
+    print(f"  {label}: advanced cruise nvPM (per flight) = {nvPM_mass_PS[key]:.4f} kg | {nvPM_num_PS[key]:.3e} #")
