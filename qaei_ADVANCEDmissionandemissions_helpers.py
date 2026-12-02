@@ -225,11 +225,11 @@ def calc_NOx_trajectory(thrust_step, fuel_step, Fn_CR, EI_CR):
 # Part 3: MEEM nvPM
 # -----------------
 
-def nvPM_EI_MEEM(ei_mat, M, T, p, OPR):
+def nvPM_EI_MEEM(ei_mat, M, T, p, OPR, EF=1.1):
     """Return cruise nvPM EIs (mass [mg/kg], number [#/kg]) using MEEM (Ahrens et al., 2023).
     ei_mat = [[LTO EI mass [mg/kg]], [LTO EI number [#/kg]]], order [T/O, C/O, APP, IDLE].
     LTO EIs must be the system-loss-corrected values from the ICAO EEDB (MEEM Step 0)."""
-    gamma, eta_comp, Pi_alt, EF = 1.4, 0.88, 0.95, 1.1          # cruise values (Table 3, Eq. 14)
+    gamma, eta_comp, Pi_alt = 1.4, 0.88, 0.95                    # cruise values (Table 3, Eq. 14)
     k = (gamma - 1) / gamma
     EI_mass_LTO, EI_num_LTO = (np.asarray(x, dtype=float) for x in ei_mat)
     F_LTO = np.array([1.00, 0.85, 0.30, 0.07])                  # LTO thrust settings F/F00 [-]

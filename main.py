@@ -13,6 +13,7 @@ from qaei_ADVANCEDmissionandemissions_helpers import (nvPM_EI_MEEM, load_ps_para
 from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission, calc_area, run_ctm, calc_burden, calc_column, calc_exposure, process_atmos, calc_co2eq, plot_grid_map, plot_sfc_cs)
 from qaei_contrailmodelling_helpers import (p_sat_liquid, p_sat_ice, mixing_line, estimate_critical_temperature, survival_fraction, predict_contrail, load_contrails, contrail_co2eq, plot_monthly_ef)
 from qaei_output_helpers import (make_results_dir, write_numerical)
+from pw1130g_pycycle import run_pw1130g_cached
 
 # ---------------- Scenario ----------------
 airline = "Legacy"
@@ -226,7 +227,7 @@ print("SAF / BAU surviving ice crystals (RHi = 110%):", float(N_ice_SAF / N_ice_
 # Contrail climate impact: pre-calculated CoCiP data (basic method), return leg assumed same as outbound
 ef_flights, t_flights, dist_contrail_km = load_contrails(os.path.join(data_dir, "QAEI_Contrails"), data_name)   # [J], [datetime64], [km]
 contrails = contrail_co2eq(ef_flights, flights_per_year)
-print("\nContrail flights simulated:", contrails["n_flights_sim"])
+print("\nContrail flights simulated (LHR-BOS outbound, 1 per day; return leg assumed equal):", contrails["n_flights_sim"])
 print("Contrail energy forcing per flight (mean):", contrails["ef_mean_J"], "J")
 print("Contrail energy forcing per flight (std):", contrails["ef_std_J"], "J")
 print("Flights with net warming contrail:", contrails["frac_warming_pct"], "%")
@@ -279,56 +280,42 @@ ps = load_ps_params("A21N")                                             # PS air
 mass_end_PS = ps["OEM_i_kg"] + seats * 100.0 * load_factor              # end-of-cruise mass using PS-table empty mass [kg]
 mass_end_card = mass_end                                                # end-of-cruise mass using data-card estimate [kg]
 
-# PS performance snapshot at end of cruise (single point)
-ps_out = ps_cruise_performance(mass_end_PS, mach_cruise, T_cruise, p_cruise, ps)
-print("\nPS performance at end of cruise (PS-table mass):")
-print("  CL:", ps_out["CL"], "| CD:", ps_out["CD"], "| L/D:", ps_out["L_over_D"])
-print("  eta:", ps_out["eta"], "| CT/CT_etaB:", ps_out["x"])
-print("  Fuel flow (total):", ps_out["ff"], "kg/s | per engine:", ps_out["ff"] / n_engines, "kg/s")
-
 # PS cruise fuel burn, 1-minute backward stepping, for both mass cases (trajectories kept for emissions and gridding)
 traj_PS = {}                                                            # PS trajectory for each mass case
 fuel_PS = {}                                                            # PS total cruise fuel for each mass case [kg]
-print("\nPS cruise fuel burn (1-minute steps):")
+print("\nADVANCED")
 for key, label, m_end in [("table", "PS-table mass", mass_end_PS), ("card", "Data-card mass", mass_end_card)]:
     fuel_PS[key], time_PS, tr = ps_cruise_fuel(m_end, flight_dist_total, mach_cruise, h_cruise_m, ps)
     pos = gc_positions(origin_coords, destination_coords, tr["s_mid"] / flight_dist_total)         # step midpoint positions [deg]
     tr["lat"], tr["lon"] = pos[:, 0], pos[:, 1]
     traj_PS[key] = tr
-    print(f"  {label}: fuel = {fuel_PS[key]:.1f} kg | time = {time_PS / 3600:.3f} h | steps = {len(tr['t'])} | "
-          f"start mass = {m_end + fuel_PS[key]:.0f} kg")
-    print(f"    sum of step fuel = {tr['fuel'].sum():.1f} kg | final distance = {tr['s'][-1] / 1e3:.1f} km | "
-          f"first step = {tr['dt'][0]:.0f} s")
-    print(f"    thrust per engine: start {tr['thrust'][0] / n_engines / 1e3:.2f} kN, "
-          f"end {tr['thrust'][-1] / n_engines / 1e3:.2f} kN")
-    print(f"    first midpoint ({tr['lat'][0]:.2f}, {tr['lon'][0]:.2f}) | last midpoint ({tr['lat'][-1]:.2f}, {tr['lon'][-1]:.2f})")
-print("  Basic (Breguet, L/D = 20, eta = 0.3):", fuel_cruise, "kg")
+    print(f"PS cruise fuel ({label}):", fuel_PS[key], "kg")
 
 # ADVANCED: NOx emissions using pyCycle:
 
-from pw1130g_pycycle import run_pw1130g_cached
 res = run_pw1130g_cached()
 EI_cr = NOx_EI_P3T3(res['P3_CR'], res['T3_CR'], res['P3_LTO'], res['T3_LTO'], EI_NOx_LTO)
-print("Fn [kN]:", res['Fn_CR'], " EI_NOx [g/kg]:", EI_cr.round(2))
 
 NOx_step_PS, NOx_PS, EI_NOx_PS = {}, {}, {}
 for key, label in [("table", "PS-table mass"), ("card", "Data-card mass")]:
     tr = traj_PS[key]
     NOx_step_PS[key], NOx_PS[key], EI_NOx_PS[key] = calc_NOx_trajectory(
         tr["thrust"] / n_engines / 1e3, tr["fuel"], res['Fn_CR'], EI_cr)      # thrust per engine [kN], step fuel [kg]
-    print(f"  {label}: advanced cruise NOx (per flight) = {NOx_PS[key]:.1f} kg | mean EI = {EI_NOx_PS[key]:.2f} g/kg")
+    print(f"Cruise EI NOx ({label}):", EI_NOx_PS[key], "g/kg")
+    print(f"Cruise NOx ({label}):", NOx_PS[key], "kg")
 
 # ADVANCED: nvPM emissions (kg and #) using MEEM along the PS trajectory
 
 EI_nvPM_mass_MEEM, EI_nvPM_num_MEEM = nvPM_EI_MEEM(np.array([EI_nvPM_mass_LTO, EI_nvPM_num_LTO]),
                                                    mach_cruise, T_cruise, p_cruise, OPR)   # [mg/kg], [#/kg]
-print(f"MEEM cruise EI nvPM: mass = {EI_nvPM_mass_MEEM:.3f} mg/kg | number = {EI_nvPM_num_MEEM:.3e} #/kg")
+print("Cruise EI nvPM mass:", EI_nvPM_mass_MEEM, "mg/kg")
+print("Cruise EI nvPM number:", EI_nvPM_num_MEEM, "#/kg")
 
 nvPM_mass_PS, nvPM_num_PS = {}, {}
 for key, label in [("table", "PS-table mass"), ("card", "Data-card mass")]:
     nvPM_mass_PS[key] = EI_nvPM_mass_MEEM * traj_PS[key]["fuel"].sum() / 1e6     # [kg]
     nvPM_num_PS[key] = EI_nvPM_num_MEEM * traj_PS[key]["fuel"].sum()             # [#]
-    print(f"  {label}: advanced cruise nvPM (per flight) = {nvPM_mass_PS[key]:.4f} kg | {nvPM_num_PS[key]:.3e} #")
+    print(f"Cruise nvPM number ({label}):", nvPM_num_PS[key], "#")
 
 # ---------------- ADVANCED: composition, climate and outputs ----------------
 results_adv = make_results_dir("Results_Advanced")
@@ -338,7 +325,6 @@ fuel_adv = traj_PS[case]["fuel"].sum()                                  # cruise
 NOx_adv = NOx_PS[case]                                                  # cruise NOx per flight [kg]
 NOx_annual_adv = NOx_adv * flights_per_year                             # [kg/yr]
 nvPM_num_annual_adv = nvPM_num_PS[case] * flights_per_year              # [#/yr]
-print("\nADVANCED (PS fuel, pyCycle/P3T3 NOx, MEEM nvPM):")
 print("NOx (cruise, annual):", NOx_annual_adv / 1e3, "t/yr")
 
 # Fuelburn.png from the PS trajectory (gridded along the route)
@@ -347,13 +333,13 @@ lat_c, lon_c, fuel_grid_adv = grid_trajectory(origin_coords, destination_coords,
                                               tr["fuel"] * flights_per_year)                    # [kg/yr per cell]
 plot_grid_map(lat_c, lon_c, fuel_grid_adv / (calc_area(lat_c, lon_c) / 1e6), os.path.join(results_adv, "Fuelburn.png"),
               "Annual cruise fuel burned [kg km$^{-2}$ yr$^{-1}$]", "PS cruise fuel burn, LHR-BOS (A321neo, 2 flights/day)")
+print("Saved Fuelburn.png")
 
 # CTM scaled by advanced NOx
 scale_adv, delta_adv, base_adv = run_ctm(os.path.join(data_dir, "Emissions", f"{data_name}.nc"),
                                          os.path.join(data_dir, "GC_Output", "atlantic_data_v2.npz"),
                                          os.path.join(data_dir, "GC_Output", "base_data_v2.npz"), NOx_annual_adv)
 impacts_adv = process_atmos(delta_adv, base_adv, os.path.join(data_dir, "GC_Output", "Population_2015_c48.nc"))
-print("Scale factor:", scale_adv)
 print("Change in global O3 burden:", impacts_adv["dO3_burden_kg"] / 1e3, "t")
 print("Change in surface O3 exposure:", impacts_adv["dO3_sfc_exposure_ppbv"] * 1e3, "pptv")
 print("Change in surface PM2.5 exposure:", impacts_adv["dPM_sfc_exposure_ugm3"] * 1e3, "ng/m3")
@@ -369,6 +355,7 @@ f.savefig(os.path.join(results_adv, "Ozone.png"), dpi=200, bbox_inches="tight")
 f, ax, _, _ = plot_sfc_cs(grid_data, delta_adv["mean_sfc_PM"] * 1e3, "Change in surface PM$_{2.5}$ [ng m$^{-3}$]",
                           "Change in annual mean surface PM$_{2.5}$, LHR-BOS (advanced)")
 f.savefig(os.path.join(results_adv, "PM.png"), dpi=200, bbox_inches="tight")
+print("Saved Ozone.png and PM.png")
 
 # Results_Advanced/numerical.dat (contrails unchanged: advanced set is Emissions)
 numerical_adv = [
