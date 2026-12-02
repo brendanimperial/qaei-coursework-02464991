@@ -389,43 +389,35 @@ class MP_PW1130G(pyc.MPCycle):     # PW1130G: renamed class from MPhbtf
         super().setup()
 
 
-if __name__ == "__main__":
+def run_pw1130g(Fn_CR=np.linspace(21.5, 17.5, 6), F00=147.3):
+    """PW1130G: run the pyCycle model and return P3, T3, Wf at the ICAO LTO points (SLS) and the cruise thrusts Fn_CR [kN].
+    LTO arrays are in data-card order [Takeoff, Climb-out, Approach, Idle]."""
 
-    import time
-
-    # PW1130G: single test run replacing the example's flight-envelope loop; prints the values needed for P3T3
     prob = om.Problem()
-    prob.model = MP_PW1130G()          # use MPhbtf() if you didn't rename the class
+    prob.model = MP_PW1130G()
     prob.setup()
 
-    # PW1130G: design point = top-of-climb-style condition at the mission cruise altitude/Mach;
-    # Fn_DES 24 kN is above the PS start-of-cruise thrust (21.3 kN), so all of cruise is part power
+    # Design point
     prob.set_val('DESIGN.fc.alt', 36000., units='ft')
     prob.set_val('DESIGN.fc.MN', 0.78)
     prob.set_val('DESIGN.Fn_DES', 24.0, units='kN')
-    prob.set_val('DESIGN.T4_MAX', 3100., units='degR')   # PW1130G: 1722 K; calibrated so ICAO fuel flows match EEDB within ~10%
-
-    # PW1130G: fan x LPC x HPC = 1.45 x 2.4 x 10.95 = 38.1 (data card OPR); low fan PR typical of a geared high-BPR fan
+    prob.set_val('DESIGN.T4_MAX', 3100., units='degR')
     prob.set_val('DESIGN.fan.PR', 1.45)
     prob.set_val('DESIGN.lpc.PR', 2.4)
     prob.set_val('DESIGN.hpc.PR', 10.95)
-
-    # PW1130G: efficiencies raised from the example's 2000s-era values to modern GTF levels (calibration)
     prob.set_val('DESIGN.fan.eff', 0.93)
     prob.set_val('DESIGN.lpc.eff', 0.92)
     prob.set_val('DESIGN.hpc.eff', 0.89)
     prob.set_val('DESIGN.hpt.eff', 0.91)
     prob.set_val('DESIGN.lpt.eff', 0.93)
 
-    # PW1130G: initial guesses - lpt_PR raised from 4 to 8 because the LPT must drive a BPR 11.6 fan;
-    # W and BPR guesses sized for the PW1130G
+    # Initial guesses
     prob['DESIGN.balance.FAR'] = 0.025
     prob['DESIGN.balance.W'] = 300.
     prob['DESIGN.balance.lpt_PR'] = 8.0
     prob['DESIGN.balance.hpt_PR'] = 4.0
     prob['DESIGN.fc.balance.Pt'] = 5.2
     prob['DESIGN.fc.balance.Tt'] = 440.0
-
     for pt in ['CR', 'SLS']:
         prob[pt+'.balance.FAR'] = 0.02
         prob[pt+'.balance.W'] = 300.
@@ -437,26 +429,12 @@ if __name__ == "__main__":
         prob[pt+'.fan.map.RlineMap'] = 2.0
         prob[pt+'.lpc.map.RlineMap'] = 2.0
         prob[pt+'.hpc.map.RlineMap'] = 2.0
-        prob.set_val(pt+'.Fn_target', 21.3, units='kN')   # PS start-of-cruise thrust per engine
+        prob.set_val(pt+'.Fn_target', 21.3, units='kN')
 
-    prob.set_solver_print(level=-1)                        # silent; change to level=2, depth=2 if it fails to converge
-
-    st = time.time()
+    prob.set_solver_print(level=-1)
     prob.run_model()
-    print(f"Run time: {time.time() - st:.1f} s")
 
-    # PW1130G: print the quantities needed for P3T3 (SI units)
-    for pt in ['DESIGN', 'CR']:
-        Fn  = prob.get_val(pt+'.perf.Fn', units='kN')[0]
-        Wf  = prob.get_val(pt+'.burner.Wfuel', units='kg/s')[0]
-        OPR = prob.get_val(pt+'.perf.OPR')[0]
-        BPR = prob.get_val(pt+'.splitter.BPR')[0]
-        P3  = prob.get_val(pt+'.hpc.Fl_O:tot:P', units='kPa')[0]
-        T3  = prob.get_val(pt+'.hpc.Fl_O:tot:T', units='K')[0]
-        print(f"{pt:7s} Fn = {Fn:6.2f} kN   Wf = {Wf:.4f} kg/s   OPR = {OPR:5.2f}   BPR = {BPR:5.2f}   "
-              f"P3 = {P3:6.0f} kPa   T3 = {T3:5.1f} K")
-
-    # PW1130G: Step 2a - walk SLS point from cruise to sea-level static (continuation)
+    # Step 2a - walk SLS point from cruise to sea-level static (continuation)
     walk = [(36000., 0.78, 21.3), (25000., 0.60, 34.1), (15000., 0.45, 53.3),
             (5000., 0.30, 74.6), (0., 0.15, 89.5), (0., 0.001, 95.9)]   # (alt ft, Mach, Fn kN)
     for alt, MN, Fn in walk:
@@ -465,8 +443,7 @@ if __name__ == "__main__":
         prob.set_val('SLS.Fn_target', Fn, units='kN')
         prob.run_model()
 
-    # PW1130G: Step 2b - ICAO LTO points, stored in data-card order [T/O, C/O, App, Idle]
-    F00 = 147.3
+    # Step 2b - ICAO LTO points, stored in data-card order [T/O, C/O, App, Idle]
     LTO_frac = np.array([1.00, 0.85, 0.30, 0.07])
     P3_LTO, T3_LTO, Wf_LTO = np.zeros(4), np.zeros(4), np.zeros(4)
     for i in [1, 0, 2, 3]:                                              # run order 85, 100, 30, 7 %
@@ -476,9 +453,9 @@ if __name__ == "__main__":
         T3_LTO[i] = prob.get_val('SLS.hpc.Fl_O:tot:T', units='K')[0]
         Wf_LTO[i] = prob.get_val('SLS.burner.Wfuel', units='kg/s')[0]
 
-    # PW1130G: Step 2c - cruise sweep over PS thrust range
-    Fn_CR = np.linspace(21.5, 17.5, 6)
-    P3_CR, T3_CR, Wf_CR = np.zeros(6), np.zeros(6), np.zeros(6)
+    # Step 2c - cruise sweep over PS thrust range
+    Fn_CR = np.asarray(Fn_CR, dtype=float)
+    P3_CR, T3_CR, Wf_CR = np.zeros_like(Fn_CR), np.zeros_like(Fn_CR), np.zeros_like(Fn_CR)
     for k, Fn in enumerate(Fn_CR):
         prob.set_val('CR.Fn_target', Fn, units='kN')
         prob.run_model()
@@ -486,11 +463,34 @@ if __name__ == "__main__":
         T3_CR[k] = prob.get_val('CR.hpc.Fl_O:tot:T', units='K')[0]
         Wf_CR[k] = prob.get_val('CR.burner.Wfuel', units='kg/s')[0]
 
-    print("LTO  P3 [kPa]:", P3_LTO.round(0), " T3 [K]:", T3_LTO.round(1), " Wf/EEDB:", (Wf_LTO / np.array([1.023, 0.839, 0.279, 0.099])).round(3))
-    print("CR   Fn [kN]:", Fn_CR, " P3 [kPa]:", P3_CR.round(0), " T3 [K]:", T3_CR.round(1), " Wf [kg/s]:", Wf_CR.round(4))
-    print(f"Total run time: {time.time() - st:.1f} s")
-    
-    # Full station-by-station report (optional, written to a text file)
-    with open('pw1130g_view.out', 'w') as f:
-        viewer(prob, 'DESIGN', file=f)
-        viewer(prob, 'CR', file=f)
+    return dict(P3_LTO=P3_LTO, T3_LTO=T3_LTO, Wf_LTO=Wf_LTO,
+                Fn_CR=Fn_CR, P3_CR=P3_CR, T3_CR=T3_CR, Wf_CR=Wf_CR)
+
+
+# TEMP CACHE - remove before submission (and delete the cache file)
+def run_pw1130g_cached(cache_file='pycycle_cache.npz', **kwargs):
+    """Load pyCycle results from cache_file if it exists; otherwise run the model and save them."""
+    import os
+    if os.path.exists(cache_file):
+        print(f"pyCycle: loading cached results from {cache_file}")
+        with np.load(cache_file) as d:
+            return {k: d[k] for k in d.files}
+    res = run_pw1130g(**kwargs)
+    np.savez(cache_file, **res)
+    return res
+
+
+if __name__ == "__main__":
+
+    import time
+
+    # PW1130G: self-test - run the model and print results
+    st = time.time()
+    res = run_pw1130g()
+    print(f"Run time: {time.time() - st:.1f} s")
+
+    Wf_EEDB = np.array([1.023, 0.839, 0.279, 0.099])
+    print("LTO  P3 [kPa]:", res['P3_LTO'].round(0), " T3 [K]:", res['T3_LTO'].round(1),
+          " Wf/EEDB:", (res['Wf_LTO'] / Wf_EEDB).round(3))
+    print("CR   Fn [kN]:", res['Fn_CR'], " P3 [kPa]:", res['P3_CR'].round(0),
+          " T3 [K]:", res['T3_CR'].round(1), " Wf [kg/s]:", res['Wf_CR'].round(4))
