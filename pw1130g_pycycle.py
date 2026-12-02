@@ -456,6 +456,40 @@ if __name__ == "__main__":
         print(f"{pt:7s} Fn = {Fn:6.2f} kN   Wf = {Wf:.4f} kg/s   OPR = {OPR:5.2f}   BPR = {BPR:5.2f}   "
               f"P3 = {P3:6.0f} kPa   T3 = {T3:5.1f} K")
 
+    # PW1130G: Step 2a - walk SLS point from cruise to sea-level static (continuation)
+    walk = [(36000., 0.78, 21.3), (25000., 0.60, 34.1), (15000., 0.45, 53.3),
+            (5000., 0.30, 74.6), (0., 0.15, 89.5), (0., 0.001, 95.9)]   # (alt ft, Mach, Fn kN)
+    for alt, MN, Fn in walk:
+        prob.set_val('SLS.fc.alt', alt, units='ft')
+        prob.set_val('SLS.fc.MN', MN)
+        prob.set_val('SLS.Fn_target', Fn, units='kN')
+        prob.run_model()
+
+    # PW1130G: Step 2b - ICAO LTO points, stored in data-card order [T/O, C/O, App, Idle]
+    F00 = 147.3
+    LTO_frac = np.array([1.00, 0.85, 0.30, 0.07])
+    P3_LTO, T3_LTO, Wf_LTO = np.zeros(4), np.zeros(4), np.zeros(4)
+    for i in [1, 0, 2, 3]:                                              # run order 85, 100, 30, 7 %
+        prob.set_val('SLS.Fn_target', LTO_frac[i] * F00, units='kN')
+        prob.run_model()
+        P3_LTO[i] = prob.get_val('SLS.hpc.Fl_O:tot:P', units='kPa')[0]
+        T3_LTO[i] = prob.get_val('SLS.hpc.Fl_O:tot:T', units='K')[0]
+        Wf_LTO[i] = prob.get_val('SLS.burner.Wfuel', units='kg/s')[0]
+
+    # PW1130G: Step 2c - cruise sweep over PS thrust range
+    Fn_CR = np.linspace(21.5, 17.5, 6)
+    P3_CR, T3_CR, Wf_CR = np.zeros(6), np.zeros(6), np.zeros(6)
+    for k, Fn in enumerate(Fn_CR):
+        prob.set_val('CR.Fn_target', Fn, units='kN')
+        prob.run_model()
+        P3_CR[k] = prob.get_val('CR.hpc.Fl_O:tot:P', units='kPa')[0]
+        T3_CR[k] = prob.get_val('CR.hpc.Fl_O:tot:T', units='K')[0]
+        Wf_CR[k] = prob.get_val('CR.burner.Wfuel', units='kg/s')[0]
+
+    print("LTO  P3 [kPa]:", P3_LTO.round(0), " T3 [K]:", T3_LTO.round(1), " Wf/EEDB:", (Wf_LTO / np.array([1.023, 0.839, 0.279, 0.099])).round(3))
+    print("CR   Fn [kN]:", Fn_CR, " P3 [kPa]:", P3_CR.round(0), " T3 [K]:", T3_CR.round(1), " Wf [kg/s]:", Wf_CR.round(4))
+    print(f"Total run time: {time.time() - st:.1f} s")
+    
     # Full station-by-station report (optional, written to a text file)
     with open('pw1130g_view.out', 'w') as f:
         viewer(prob, 'DESIGN', file=f)
