@@ -9,7 +9,7 @@ import os
 import sys
 
 from qaei_missionandemissions_helpers import (dms_to_deg, isa, calc_LTO, cruise_mission, calc_mass_end, cruise_fuel, calc_fuel_emissions, NOx_EI_BFFM2, nvPM_EI_BFFM2)
-from qaei_ADVANCEDmissionandemissions_helpers import (nvPM_EI_MEEM, load_ps_params, ps_cruise_performance, ps_cruise_fuel, gc_positions, grid_trajectory, NOx_EI_P3T3)
+from qaei_ADVANCEDmissionandemissions_helpers import (nvPM_EI_MEEM, load_ps_params, ps_cruise_performance, ps_cruise_fuel, gc_positions, grid_trajectory, NOx_EI_P3T3,calc_NOx_trajectory)
 from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission, calc_area, run_ctm, calc_burden, calc_column, calc_exposure, process_atmos, calc_co2eq, plot_grid_map, plot_sfc_cs)
 from qaei_contrailmodelling_helpers import (p_sat_liquid, p_sat_ice, mixing_line, estimate_critical_temperature, survival_fraction, predict_contrail, load_contrails, contrail_co2eq, plot_monthly_ef)
 from qaei_output_helpers import (make_results_dir, write_numerical)
@@ -317,6 +317,12 @@ plot_grid_map(lat_c, lon_c, fuel_grid_PS / (calc_area(lat_c, lon_c) / 1e6), "Fue
 
 from pw1130g_pycycle import run_pw1130g_cached
 res = run_pw1130g_cached()
-EI_NOx_LTO = np.array([28.88, 22.01, 10.79, 5.74])       # or your existing data-card array
 EI_cr = NOx_EI_P3T3(res['P3_CR'], res['T3_CR'], res['P3_LTO'], res['T3_LTO'], EI_NOx_LTO)
 print("Fn [kN]:", res['Fn_CR'], " EI_NOx [g/kg]:", EI_cr.round(2))
+
+NOx_step_PS, NOx_PS, EI_NOx_PS = {}, {}, {}
+for key, label in [("table", "PS-table mass"), ("card", "Data-card mass")]:
+    tr = traj_PS[key]
+    NOx_step_PS[key], NOx_PS[key], EI_NOx_PS[key] = calc_NOx_trajectory(
+        tr["thrust"] / n_engines / 1e3, tr["fuel"], res['Fn_CR'], EI_cr)      # thrust per engine [kN], step fuel [kg]
+    print(f"  {label}: advanced cruise NOx (per flight) = {NOx_PS[key]:.1f} kg | mean EI = {EI_NOx_PS[key]:.2f} g/kg")

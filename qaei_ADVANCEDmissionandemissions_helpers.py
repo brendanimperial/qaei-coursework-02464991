@@ -186,11 +186,14 @@ def grid_trajectory(start, end, frac, E_step, dlat=1.0, dlon=1.0):
     np.add.at(grid, (i, j), E_step)                                                                          # add each step's emission to its cell
     return lat_c, lon_c, grid
 
-# Part 2: NOx calculations using pyCycle (
+# --------------------------------------
+# Part 2: NOx calculations using pyCycle 
+# --------------------------------------
 
-def NOx_EI_P3T3(P3_cr, T3_cr, P3_LTO, T3_LTO, EI_NOx_LTO, n=0.4):
+def NOx_EI_P3T3(P3_cr, T3_cr, P3_LTO, T3_LTO, EI_NOx_LTO, n=0.4, q_cr=0.0, q_gr=0.0063):
     """Cruise NOx EI [g/kg] by the P3T3 method.
-    Ground EI and P3 are interpolated at the cruise T3, then corrected for pressure: EI_cr = EI_gr * (P3_cr/P3_gr)**n.
+    Ground EI and P3 are interpolated at the cruise T3, corrected for pressure (P3_cr/P3_gr)**n,
+    then for humidity exp(-19*(q_cr - q_gr)), as in basic BFFM2 (q_cr = 0: dry cruise air; q_gr: EEDB reference humidity).
     P3 in any consistent units; T3 in K; LTO arrays in any order (sorted by T3 here)."""
     order = np.argsort(T3_LTO)                         # np.interp needs increasing x
     T3_gr = np.asarray(T3_LTO)[order]
@@ -200,9 +203,27 @@ def NOx_EI_P3T3(P3_cr, T3_cr, P3_LTO, T3_LTO, EI_NOx_LTO, n=0.4):
     EI_gr = np.exp(np.interp(T3_cr, T3_gr, np.log(EI_gr_pts)))   # ground EI at same T3 (log-linear)
     P3_gr = np.interp(T3_cr, T3_gr, P3_gr_pts)                   # ground P3 at same T3
 
-    return EI_gr * (np.asarray(P3_cr) / P3_gr)**n
+    H_corr = np.exp(-19.0 * (q_cr - q_gr))                       # humidity correction as in BFFM2
 
-# Part 3:
+    return EI_gr * (np.asarray(P3_cr) / P3_gr)**n * H_corr
+
+def calc_NOx_trajectory(thrust_step, fuel_step, Fn_CR, EI_CR):
+    """Cruise NOx along the PS trajectory using the pyCycle/P3T3 EI.
+    thrust_step: PS thrust per engine at each step [kN]; fuel_step: fuel burned in each step, both engines [kg];
+    Fn_CR, EI_CR: pyCycle cruise sweep thrusts [kN] and P3T3 EIs [g/kg].
+    Returns NOx per step [kg], total NOx [kg] and fuel-weighted mean EI [g/kg]."""
+    Fn_CR = np.asarray(Fn_CR); EI_CR = np.asarray(EI_CR)
+    order = np.argsort(Fn_CR)                                       # np.interp needs increasing x
+    EI_step = np.interp(thrust_step, Fn_CR[order], EI_CR[order])    # EI at each step's thrust [g/kg]
+
+    NOx_step = EI_step * np.asarray(fuel_step) / 1000.              # [kg]
+    NOx_total = np.sum(NOx_step)                                    # [kg]
+    EI_mean = NOx_total / np.sum(fuel_step) * 1000.                 # fuel-weighted mean EI [g/kg]
+    return NOx_step, NOx_total, EI_mean
+
+# ------------------
+# Part 3: MEEM nvPM
+# -----------------
 
 def nvPM_EI_MEEM(ei_mat, M, T, p, OPR):
     """Return cruise nvPM EIs (mass [mg/kg], number [#/kg]) using MEEM (Ahrens et al., 2023).
