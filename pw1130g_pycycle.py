@@ -389,7 +389,7 @@ class MP_PW1130G(pyc.MPCycle):     # PW1130G: renamed class from MPhbtf
         super().setup()
 
 
-def run_pw1130g(Fn_CR=np.linspace(21.5, 17.5, 6), F00=147.3):
+def run_pw1130g(Fn_CR=np.linspace(22.5, 17.5, 6), F00=147.3):
     """PW1130G: run the pyCycle model and return P3, T3, Wf at the ICAO LTO points (SLS) and the cruise thrusts Fn_CR [kN].
     LTO arrays are in data-card order [Takeoff, Climb-out, Approach, Idle]."""
 
