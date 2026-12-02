@@ -188,15 +188,19 @@ def grid_trajectory(start, end, frac, E_step, dlat=1.0, dlon=1.0):
 
 # Part 2: NOx calculations using pyCycle (
 
+def NOx_EI_P3T3(P3_cr, T3_cr, P3_LTO, T3_LTO, EI_NOx_LTO, n=0.4):
+    """Cruise NOx EI [g/kg] by the P3T3 method.
+    Ground EI and P3 are interpolated at the cruise T3, then corrected for pressure: EI_cr = EI_gr * (P3_cr/P3_gr)**n.
+    P3 in any consistent units; T3 in K; LTO arrays in any order (sorted by T3 here)."""
+    order = np.argsort(T3_LTO)                         # np.interp needs increasing x
+    T3_gr = np.asarray(T3_LTO)[order]
+    P3_gr_pts = np.asarray(P3_LTO)[order]
+    EI_gr_pts = np.asarray(EI_NOx_LTO)[order]
 
+    EI_gr = np.exp(np.interp(T3_cr, T3_gr, np.log(EI_gr_pts)))   # ground EI at same T3 (log-linear)
+    P3_gr = np.interp(T3_cr, T3_gr, P3_gr_pts)                   # ground P3 at same T3
 
-
-
-
-
-
-
-
+    return EI_gr * (np.asarray(P3_cr) / P3_gr)**n
 
 # Part 3:
 

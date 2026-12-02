@@ -9,8 +9,7 @@ import os
 import sys
 
 from qaei_missionandemissions_helpers import (dms_to_deg, isa, calc_LTO, cruise_mission, calc_mass_end, cruise_fuel, calc_fuel_emissions, NOx_EI_BFFM2, nvPM_EI_BFFM2)
-from qaei_ADVANCEDmissionandemissions_helpers import (nvPM_EI_MEEM, load_ps_params, ps_cruise_performance, ps_cruise_fuel,
-                                                      gc_positions, grid_trajectory)
+from qaei_ADVANCEDmissionandemissions_helpers import (nvPM_EI_MEEM, load_ps_params, ps_cruise_performance, ps_cruise_fuel, gc_positions, grid_trajectory, NOx_EI_P3T3)
 from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission, calc_area, run_ctm, calc_burden, calc_column, calc_exposure, process_atmos, calc_co2eq, plot_grid_map, plot_sfc_cs)
 from qaei_contrailmodelling_helpers import (p_sat_liquid, p_sat_ice, mixing_line, estimate_critical_temperature, survival_fraction, predict_contrail, load_contrails, contrail_co2eq, plot_monthly_ef)
 from qaei_output_helpers import (make_results_dir, write_numerical)
@@ -313,3 +312,11 @@ print("Gridded PS cruise fuel (annual):", fuel_grid_PS.sum() / 1e3, "t/yr | cell
       "| basic cells:", np.count_nonzero(fuel_grid))
 plot_grid_map(lat_c, lon_c, fuel_grid_PS / (calc_area(lat_c, lon_c) / 1e6), "Fuelburn_PS_test.png",
               "Annual cruise fuel burned [kg km$^{-2}$ yr$^{-1}$]", "PS cruise fuel burn, LHR-BOS (A321neo, 2 flights/day)")
+
+# ADVANCED: NOx emissions using pyCycle:
+
+from pw1130g_pycycle import run_pw1130g_cached
+res = run_pw1130g_cached()
+EI_NOx_LTO = np.array([28.88, 22.01, 10.79, 5.74])       # or your existing data-card array
+EI_cr = NOx_EI_P3T3(res['P3_CR'], res['T3_CR'], res['P3_LTO'], res['T3_LTO'], EI_NOx_LTO)
+print("Fn [kN]:", res['Fn_CR'], " EI_NOx [g/kg]:", EI_cr.round(2))
