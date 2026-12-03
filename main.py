@@ -1,6 +1,6 @@
 # main.py
 # QAEI coursework - main script
-# Chosen Scenario: Legacy airline, Airbus A321neo, 2 x Pratt & Whitney PW1100G, LHR -> BOS
+# Chosen Scenario: Legacy airline, Airbus A321neo, 2 x Pratt & Whitney PW1130G-JM, LHR -> BOS
 
 # Importing required packages
 import numpy as np
@@ -13,7 +13,7 @@ from qaei_ADVANCEDmissionandemissions_helpers import (nvPM_EI_MEEM, load_ps_para
 from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission, calc_area, run_ctm, calc_burden, calc_column, calc_exposure, process_atmos, calc_co2eq, plot_grid_map, plot_sfc_cs)
 from qaei_contrailmodelling_helpers import (p_sat_liquid, p_sat_ice, mixing_line, estimate_critical_temperature, survival_fraction, predict_contrail, load_contrails, contrail_co2eq, plot_monthly_ef)
 from qaei_output_helpers import (make_results_dir, write_numerical)
-from qaei_impactquantification_helpers import (pm25_to_morts, o3_to_morts, health_impact,aggregate_co2e, fred_annual, calc_us_vsl, deaths_to_usd, co2e_to_usd, monetize_impacts)
+from qaei_impactquantification_helpers import (pm25_to_morts, o3_to_morts, health_impact,aggregate_co2e, fred_annual, calc_us_vsl, deaths_to_usd, co2e_to_usd, monetize_impacts, fuel_cost_usd, contrail_ice_scaling)
 from pw1130g_pycycle import run_pw1130g_cached
 
 # ---------------- Scenario ----------------
@@ -310,10 +310,45 @@ header_basic = (f"QAEI coursework - BASIC methods\n"
 write_numerical(os.path.join(results_basic, "numerical.dat"), numerical_basic, header_basic)
 print(f"\nSaved {os.path.join(results_basic, 'numerical.dat')}")
 
+# ----------------------------------------------------------------
+# ------------- Part B: SAF scenario (basic methods) -------------
+# ----------------------------------------------------------------
+
+print("")
+print("SAF SCENARIO:")
+print("")
+
+# SAF (CW brief): 5% less NOx, 50% fewer nvPM particles, sulphur-free, double the fuel price.
+f_NOx_SAF = 0.95                                                        # NOx scaling, applied to the linear CTM response [-]
+n_ratio_SAF = float(N_ice_SAF / N_ice_cruise)                           # surviving ice crystal ratio from Tutorial 3 [-]
+extra_cost_SAF = fuel_cost_usd(fuel_yr / 1e3)                           # SAF at 2x price -> extra cost = 1x fuel bill [USD2024/yr]
+
+morts_o3_SAF, morts_pm_SAF = health_impact(f_NOx_SAF * impacts["dO3_sfc_exposure_ppbv"],
+                                           f_NOx_SAF * impacts["dPM_sfc_exposure_ugm3"])   # [deaths/yr]
+
+costs_SAF, f_ctr_SAF = {}, {}                                           # central case and Burkhardt et al. (2018) 90% range
+for case in ["mean", "low", "high"]:
+    f_ctr_SAF[case] = contrail_ice_scaling(n_ratio_SAF, case)           # contrail EF scaling [-]
+    costs_SAF[case] = monetize_impacts(morts_o3_SAF, morts_pm_SAF, CO2_yr / 1e3, f_NOx_SAF * NOx_CO2eq / 1e3,
+                                       f_ctr_SAF[case] * contrails["co2eq_annual_t"], vsl)          # [USD2024/yr]
+avoided_SAF = {case: costs["total"] - costs_SAF[case]["total"] for case in costs_SAF}   # damage avoided [USD2024/yr]
+
+print("SAF / BAU surviving ice crystals:", n_ratio_SAF)
+print("SAF contrail EF factor (mean, low, high):", f_ctr_SAF["mean"], f_ctr_SAF["low"], f_ctr_SAF["high"])
+print("SAF O3 mortalities:", morts_o3_SAF, "deaths/yr")
+print("SAF PM2.5 mortalities:", morts_pm_SAF, "deaths/yr")
+print(f"\n{'':12s} {'BAU':>8s} {'SAF':>8s}   (million USD2024/yr)")
+for k in costs:
+    print(f"{k:12s} {costs[k] / 1e6:8.2f} {costs_SAF['mean'][k] / 1e6:8.2f}")
+print("\nAdditional SAF fuel cost:", extra_cost_SAF / 1e6, "million USD2024/yr")
+for case in ["mean", "low", "high"]:
+    print(f"Damage avoided ({case}): {avoided_SAF[case] / 1e6:.2f}, net benefit: "
+          f"{(avoided_SAF[case] - extra_cost_SAF) / 1e6:.2f} million USD2024/yr")
+
 
 
 # ----------------------------------------------------------------
-# ------------------ ADVANCED METHOOOOOD! ------------------------
+# ------------------ ADVANCED Method (Set 1) ---------------------
 # ----------------------------------------------------------------
 
 # ---------------- ADVANCED: Poll-Schumann (PS) fuel burn ----------------

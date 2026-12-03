@@ -48,7 +48,7 @@ def aggregate_co2e(co2_t, nox_co2e_t, contrail_co2e_t):
 
 # Tutorial 4: Turning Mortality into Cost
 
-FRED_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fred_data", "fred_gdp_deflator.csv")
+FRED_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fredgraph.csv")
 FRED_FALLBACK = {("A939RX0Q048SBEA", 2006): 54994, ("A939RX0Q048SBEA", 2024): 68789,     # real GDP per capita [2017 USD] (from online FRED read on 03/12/2026)
                  ("GDPDEF", 2006): 84.069, ("GDPDEF", 2024): 125.581}                    # GDP implicit price deflator [2017=100] (from online FRED read on 03/12/2026)
 
@@ -90,6 +90,26 @@ def monetize_impacts(morts_o3, morts_pm, co2_t, nox_co2e_t, contrail_co2e_t, vsl
     costs["air_quality"] = costs["O3"] + costs["PM2.5"]                     # total air quality [USD/yr]
     costs["total"] = costs["climate"] + costs["air_quality"]                # total [USD/yr]
     return costs
-    
 
+# Post-Tutorials: SAF scenario (fuel cost and contrail response to fewer ice crystals)
+
+JET_PRICE = 2.338            # jet fuel price [USD2024/gal] (EIA US Gulf Coast kerosene-type jet fuel spot, 2024 annual mean)
+KG_PER_GAL = 3.785 * 0.80    # fuel mass per US gallon [kg/gal] (3.785 L/gal x 0.80 kg/L)
+
+def fuel_cost_usd(fuel_t, price=JET_PRICE):
+    """Return the annual fuel bill [USD2024/yr] from the annual fuel burn fuel_t [t/yr] and the jet fuel price
+    price [USD2024/gal] (default: EIA 2024 annual mean, US Gulf Coast spot)."""
+    return fuel_t * 1e3 / KG_PER_GAL * price                # [USD/yr]
+
+# Burkhardt et al. (2018), Fig. 1f data: normalised post-vortex ice number vs normalised global contrail RF
+N_ICE_B18 = [0.1, 0.2, 0.5, 1.0]                            # normalised initial (post-vortex) ice crystal number [-]
+RF_B18 = {"mean": [0.308, 0.493, 0.782, 1.0],               # normalised global contrail cirrus RF [-]
+          "low":  [0.292, 0.467, 0.731, 0.951],             # 90% range, lower bound
+          "high": [0.322, 0.517, 0.832, 1.052]}             # 90% range, upper bound
+
+def contrail_ice_scaling(n_ratio, case="mean"):
+    """Return the factor [-] by which contrail energy forcing scales when the surviving ice crystal number falls to
+    n_ratio [-] of its BAU value, interpolated from Burkhardt et al. (2018) Fig. 1f (global ECHAM5 contrail cirrus RF,
+    contrails initialised after the vortex phase). case = "mean", "low" or "high" (90% range)."""
+    return np.interp(n_ratio, N_ICE_B18, RF_B18[case])      # [-]
     
