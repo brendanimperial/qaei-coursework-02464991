@@ -13,6 +13,7 @@ from qaei_ADVANCEDmissionandemissions_helpers import (nvPM_EI_MEEM, load_ps_para
 from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission, calc_area, run_ctm, calc_burden, calc_column, calc_exposure, process_atmos, calc_co2eq, plot_grid_map, plot_sfc_cs)
 from qaei_contrailmodelling_helpers import (p_sat_liquid, p_sat_ice, mixing_line, estimate_critical_temperature, survival_fraction, predict_contrail, load_contrails, contrail_co2eq, plot_monthly_ef)
 from qaei_output_helpers import (make_results_dir, write_numerical)
+from qaei_impactquantification_helpers import (pm25_to_morts, o3_to_morts)
 from pw1130g_pycycle import run_pw1130g_cached
 
 # ---------------- Scenario ----------------
@@ -76,6 +77,9 @@ print("Route:", origin, (round(origin_lat, 4), round(origin_lon, 4)),
 # ---------------- Tutorial 1 ------------------
 # ----------------------------------------------
 
+print("")
+print("TUTORIAL 1:")
+print("")
 
 # Characterising the mission: LTO
 fuel_LTO, NOx_LTO = calc_LTO(EI_NOx_LTO, fuel_flow_LTO)   # LTO fuel & NOx emissions (g) per engine: [kg], [g]
@@ -135,6 +139,9 @@ print("Cruise nvPM number (total):", nvPM_num_cruise, "#")
 # ---------------- Tutorial 2 ------------------
 # ----------------------------------------------
 
+print("")
+print("TUTORIAL 2:")
+print("")
 
 # Annual operations
 flights_per_year = flights_per_day * days_per_year                      # [-]
@@ -184,6 +191,10 @@ print("Saved Ozone.png and PM.png")
 # ----------------------------------------------
 # ---------------- Tutorial 3 ------------------
 # ----------------------------------------------
+
+print("")
+print("TUTORIAL 3:")
+print("")
 
 # Contrail formation at cruise: saturation vapour pressures (WMO approximations)
 e_sl_cruise = p_sat_liquid(T_cruise)                                    # saturation over liquid water at cruise [Pa]
@@ -270,6 +281,17 @@ header_basic = (f"QAEI coursework - BASIC methods\n"
                 f"TBD = computed in Tutorial 4 (impact)")
 write_numerical(os.path.join(results_basic, "numerical.dat"), numerical_basic, header_basic)
 print(f"\nSaved {os.path.join(results_basic, 'numerical.dat')}")
+
+# ----------------------------------------------------------------
+# ------------------------ Tutorial 4 ----------------------------
+# ----------------------------------------------------------------
+
+print("")
+print("TUTORIAL 4:")
+print("")
+print("PM2.5 mortalities:", pm25_to_morts(impacts["dPM_sfc_exposure_ugm3"]), "deaths/yr")
+print("O3 mortalities:", o3_to_morts(impacts["dO3_sfc_exposure_ppbv"]), "deaths/yr")
+
 
 # ----------------------------------------------------------------
 # ------------------ ADVANCED METHOOOOOD! ------------------------
