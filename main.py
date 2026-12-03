@@ -13,7 +13,7 @@ from qaei_ADVANCEDmissionandemissions_helpers import (nvPM_EI_MEEM, load_ps_para
 from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission, calc_area, run_ctm, calc_burden, calc_column, calc_exposure, process_atmos, calc_co2eq, plot_grid_map, plot_sfc_cs)
 from qaei_contrailmodelling_helpers import (p_sat_liquid, p_sat_ice, mixing_line, estimate_critical_temperature, survival_fraction, predict_contrail, load_contrails, contrail_co2eq, plot_monthly_ef)
 from qaei_output_helpers import (make_results_dir, write_numerical)
-from qaei_impactquantification_helpers import (pm25_to_morts, o3_to_morts)
+from qaei_impactquantification_helpers import (pm25_to_morts, o3_to_morts, health_impact,aggregate_co2e, fred_annual, calc_us_vsl, deaths_to_usd, co2e_to_usd, monetize_impacts)
 from pw1130g_pycycle import run_pw1130g_cached
 
 # ---------------- Scenario ----------------
@@ -289,8 +289,25 @@ print(f"\nSaved {os.path.join(results_basic, 'numerical.dat')}")
 print("")
 print("TUTORIAL 4:")
 print("")
-print("PM2.5 mortalities:", pm25_to_morts(impacts["dPM_sfc_exposure_ugm3"]), "deaths/yr")
-print("O3 mortalities:", o3_to_morts(impacts["dO3_sfc_exposure_ppbv"]), "deaths/yr")
+
+# Tutorial 4: Estimating mortalities due to pm2.5 and O3, also aggregating total emissions for reference
+
+morts_o3, morts_pm = health_impact(impacts["dO3_sfc_exposure_ppbv"], impacts["dPM_sfc_exposure_ugm3"])
+print("O3 mortalities:", morts_o3, "deaths/yr")
+print("PM2.5 mortalities:", morts_pm, "deaths/yr")
+co2e_total, co2e_shares = aggregate_co2e(CO2_yr / 1e3, NOx_CO2eq / 1e3, contrails["co2eq_annual_t"])
+print("Total climate impact (CO2 + NOx + contrails):", co2e_total, "tCO2eq/yr")
+
+# Tutorial 4: Estimating the value/cost of mortality
+
+vsl = calc_us_vsl(2024)
+print("US VSL (2024):", vsl / 1e6, "million USD2024")
+
+costs = monetize_impacts(morts_o3, morts_pm, CO2_yr / 1e3, NOx_CO2eq / 1e3, contrails["co2eq_annual_t"], vsl)
+print("Monetised impacts (USD2024/yr):")
+for k, v in costs.items():
+    print(f"  {k}: {v / 1e6:.3f} million")
+
 
 
 # ----------------------------------------------------------------
