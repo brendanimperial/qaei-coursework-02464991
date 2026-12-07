@@ -40,8 +40,7 @@ ax.set_yscale("symlog", linthresh=5)                                        # li
 ax.set_xticks(months)
 ax.set_xticklabels(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])
 ax.set_xlabel("Month (2019)")
-ax.set_ylabel("Mean contrail energy forcing [GJ km$^{-1}$ per flight]")
-ax.set_title("Monthly mean contrail energy forcing, pre-calculated routes (09:00 UTC take-off)")
+ax.set_ylabel("Mean contrail energy forcing (GJ km$^{-1}$ per flight)")
 ax.grid(axis="y", color="#e6e6e6", lw=0.8)
 for side in ["top", "right"]:
     ax.spines[side].set_visible(False)

@@ -157,8 +157,7 @@ def plot_monthly_ef(ef, time, distance_km, filename):
     ax.set_xticks(months)
     ax.set_xticklabels(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])
     ax.set_xlabel("Month (2019)")
-    ax.set_ylabel("Contrail energy forcing [GJ km$^{-1}$ per flight]")
-    ax.set_title("Contrail energy forcing, LHR-BOS (A321neo, CoCiP pre-calculated)")
+    ax.set_ylabel("Contrail energy forcing (GJ km$^{-1}$ per flight)")
     ax.grid(axis="y", color="#e6e6e6", lw=0.8, zorder=0)
     for side in ["top", "right"]:
         ax.spines[side].set_visible(False)
