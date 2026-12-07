@@ -345,6 +345,24 @@ for case in ["mean", "low", "high"]:
     print(f"Damage avoided ({case}): {avoided_SAF[case] / 1e6:.2f}, net benefit: "
           f"{(avoided_SAF[case] - extra_cost_SAF) / 1e6:.2f} million USD2024/yr")
 
+# Cost-benefit metrics for the report
+share_AQ = costs["air_quality"] / costs["total"]                                 # air-quality share of BAU damage [-]
+breakeven_premium = avoided_SAF["mean"] / extra_cost_SAF                         # max SAF price premium for net zero (fraction of fuel price) [-]
+breakeven_LCA = (extra_cost_SAF - avoided_SAF["mean"]) / costs["CO2"]            # min life-cycle CO2 credit for net zero [-]
+
+# NOx uncertainty (Appendix B, sensitivity_advanced.py): scales the NOx-driven part of the avoided damage linearly
+NOx_range = [-0.113, 0.063]                                                      # NOx uncertainty range [-]
+avoided_NOx = sum(costs[k] - costs_SAF["mean"][k] for k in ["O3", "PM2.5", "NOx"])  # NOx-driven avoided damage [USD2024/yr]
+avoided_ctr = costs["contrails"] - costs_SAF["mean"]["contrails"]                # contrail avoided damage [USD2024/yr]
+avoided_NOx_range = [avoided_NOx * (1 + r) + avoided_ctr for r in NOx_range]     # avoided damage over NOx range [USD2024/yr]
+
+print("\nAir-quality share of BAU damage:", share_AQ * 100, "%")
+print("Break-even SAF price premium:", breakeven_premium * 100, "%")
+print("Break-even life-cycle CO2 credit:", breakeven_LCA * 100, "%")
+print("Damage avoided over NOx range:", avoided_NOx_range[0] / 1e6, "to", avoided_NOx_range[1] / 1e6, "million USD2024/yr")
+print("Net benefit over NOx range:", (avoided_NOx_range[0] - extra_cost_SAF) / 1e6, "to",
+      (avoided_NOx_range[1] - extra_cost_SAF) / 1e6, "million USD2024/yr")
+
 
 
 # ----------------------------------------------------------------
