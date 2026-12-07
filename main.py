@@ -143,27 +143,27 @@ print("")
 print("TUTORIAL 2:")
 
 # Annual operations
-flights_per_year = flights_per_day * days_per_year                      # [-]
+flights_per_year = flights_per_day * days_per_year                      # calculating number of flights per year
 NOx_annual = NOx_cruise * flights_per_year                              # cruise-only NOx per year (spec) [kg/yr]
 print("\nFlights per year:", flights_per_year)
 print("NOx (cruise, annual):", NOx_annual / 1e3, "t/yr")
 
 # Dividing emissions up along a track: gridding annual cruise fuel (grid_mission calls calc_waypoints)
-N_grid = 1000                                                           # waypoints (~5 km segments, so no cells are skipped)
-fuel_cruise_annual = fuel_cruise * flights_per_year                     # [kg/yr]
-lat_c, lon_c, fuel_grid = grid_mission(origin_coords, destination_coords, fuel_cruise_annual, N_grid)  # [kg/yr per cell]
-fuel_density = fuel_grid / (calc_area(lat_c, lon_c) / 1e6)              # [kg km-2 yr-1]
+N_grid = 1000                                                                                                               # defining number of waypoints (~5 km segments, so no cells are skipped)
+fuel_cruise_annual = fuel_cruise * flights_per_year                                                                         # calculating vectors of lat and lon gridded cells [kg/yr]
+lat_c, lon_c, fuel_grid = grid_mission(origin_coords, destination_coords, fuel_cruise_annual, N_grid)                       # calculating fuel densities along grid[kg/yr per cell]
+fuel_density = fuel_grid / (calc_area(lat_c, lon_c) / 1e6)                                                                  # [kg km-2 yr-1]
 print("Gridded cruise fuel (annual):", fuel_grid.sum() / 1e3, "t/yr")
 plot_grid_map(lat_c, lon_c, fuel_density, os.path.join(results_basic, "Fuelburn.png"),
-              "Annual cruise fuel burned [kg km$^{-2}$ yr$^{-1}$]", "Cruise fuel burn, LHR-BOS (A321neo, 2 flights/day)")
+              "Annual cruise fuel burned [kg km$^{-2}$ yr$^{-1}$]", "Cruise fuel burn, LHR-BOS (A321neo, 2 flights/day)")   # Plotting Fuelburn.png
 print("Saved Fuelburn.png")
 
 # Running the CTM: linear scaling of the pre-run GEOS-Chem response
-scale, delta, base = run_ctm(os.path.join(data_dir, "Emissions", f"{data_name}.nc"), os.path.join(data_dir, "GC_Output", "atlantic_data_v2.npz"), os.path.join(data_dir, "GC_Output", "base_data_v2.npz"), NOx_annual)
+scale, delta, base = run_ctm(os.path.join(data_dir, "Emissions", f"{data_name}.nc"), os.path.join(data_dir, "GC_Output", "atlantic_data_v2.npz"), os.path.join(data_dir, "GC_Output", "base_data_v2.npz"), NOx_annual)                                                                   
 print("Scale factor (airline NOx / simulated NOx):", scale)
 
 # Processing the atmospheric response: burden, column and exposure
-impacts = process_atmos(delta, base, os.path.join(data_dir, "GC_Output", "Population_2015_c48.nc"))
+impacts = process_atmos(delta, base, os.path.join(data_dir, "GC_Output", "Population_2015_c48.nc"))         # calculating burden, column O3, and surface exposures
 print("Change in global O3 burden:", impacts["dO3_burden_kg"] / 1e3, "t")
 print("Change in column O3 (mean):", impacts["dO3_column_mean_DU"], "DU")
 print("Change in column O3 (max):", impacts["dO3_column_max_DU"], "DU")
@@ -171,7 +171,7 @@ print("Change in surface O3 exposure:", impacts["dO3_sfc_exposure_ppbv"] * 1e3, 
 print("Change in surface PM2.5 exposure:", impacts["dPM_sfc_exposure_ugm3"] * 1e3, "ng/m3")
 
 # Simplified climate impact: CO2 and NOx as CO2-equivalent (GWP100, Lee et al., 2020)
-fuel_yr, CO2_yr, NOx_yr, NOx_CO2eq, CO2eq_total = calc_co2eq(fuel_cruise, NOx_cruise, flights_per_year)  # [kg/yr]
+fuel_yr, CO2_yr, NOx_yr, NOx_CO2eq, CO2eq_total = calc_co2eq(fuel_cruise, NOx_cruise, flights_per_year)  # calculating fuel in year, CO2, NOX, NOXCO2eq and CO2eq total [kg/yr]
 print("Fuel (cruise, annual):", fuel_yr / 1e3, "t/yr")
 print("CO2 (cruise, annual):", CO2_yr / 1e3, "t/yr")
 print("NOx as CO2e:", NOx_CO2eq / 1e3, "t/yr")
@@ -179,11 +179,11 @@ print("Total CO2e (CO2 + NOx):", CO2eq_total / 1e3, "t/yr")
 print("CO2 share of CO2 + NOx:", CO2_yr / CO2eq_total * 100, "%")
 
 # Ozone.png and PM.png: surface changes on the cubed-sphere grid (spec: global maps, pptv and ng m-3)
-grid_data = xr.open_dataset(os.path.join(data_dir, "GC_Output", "c48_grid.nc4"))                   # cubed-sphere lat/lon for plotting
-f, ax, _, _ = plot_sfc_cs(grid_data, delta["mean_sfc_O3"] * 1e12, "Change in surface O$_3$ [pptv]",
+grid_data = xr.open_dataset(os.path.join(data_dir, "GC_Output", "c48_grid.nc4"))                                # cubed-sphere lat/lon for plotting from data
+f, ax, _, _ = plot_sfc_cs(grid_data, delta["mean_sfc_O3"] * 1e12, "Change in surface O$_3$ [pptv]",             # plotting Ozone.png for changes in surface ozone on plot
                           "Change in annual mean surface ozone, LHR-BOS (A321neo, 2 flights/day)")
 f.savefig(os.path.join(results_basic, "Ozone.png"), dpi=200, bbox_inches="tight")
-f, ax, _, _ = plot_sfc_cs(grid_data, delta["mean_sfc_PM"] * 1e3, "Change in surface PM$_{2.5}$ [ng m$^{-3}$]",
+f, ax, _, _ = plot_sfc_cs(grid_data, delta["mean_sfc_PM"] * 1e3, "Change in surface PM$_{2.5}$ [ng m$^{-3}$]",  # plotting PM.png for changes in surface PM on plot
                           "Change in annual mean surface PM$_{2.5}$, LHR-BOS (A321neo, 2 flights/day)")
 f.savefig(os.path.join(results_basic, "PM.png"), dpi=200, bbox_inches="tight")
 print("Saved Ozone.png and PM.png")

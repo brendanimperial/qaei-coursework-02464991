@@ -1,6 +1,5 @@
 # qaei_missionandemissions_helpers.py
 # QAEI coursework - BASIC method routines (Tutorial 1: mission and emissions).
-# Import into main.py with: from qaei_missionandemissions_helpers import ...
 
 import numpy as np
 
