@@ -260,25 +260,21 @@ print("TUTORIAL 4:")
 print("")
 
 # Tutorial 4: Estimating mortalities due to pm2.5 and O3, also aggregating total emissions for reference
-
-morts_o3, morts_pm = health_impact(impacts["dO3_sfc_exposure_ppbv"], impacts["dPM_sfc_exposure_ugm3"])
-print("O3 mortalities:", morts_o3, "deaths/yr")
+morts_o3, morts_pm = health_impact(impacts["dO3_sfc_exposure_ppbv"], impacts["dPM_sfc_exposure_ugm3"])    # running helpers to calculate mortalities
+print("O3 mortalities:", morts_o3, "deaths/yr")                          
 print("PM2.5 mortalities:", morts_pm, "deaths/yr")
-co2e_total, co2e_shares = aggregate_co2e(CO2_yr / 1e3, NOx_CO2eq / 1e3, contrails["co2eq_annual_t"])
+co2e_total, co2e_shares = aggregate_co2e(CO2_yr / 1e3, NOx_CO2eq / 1e3, contrails["co2eq_annual_t"])      # calculating the CO2e totals...
 print("Total climate impact (CO2 + NOx + contrails):", co2e_total, "tCO2eq/yr")
-
 # Tutorial 4: Estimating the value/cost of mortality
-
-vsl = calc_us_vsl(2024)
+vsl = calc_us_vsl(2024)                                                                                         # calculating vsl in 2024 since the SSC was quoted for 2024 in the tutorial and so was chosen for the basis of my coursework.  
 print("US VSL (2024):", vsl / 1e6, "million USD2024")
-
-costs = monetize_impacts(morts_o3, morts_pm, CO2_yr / 1e3, NOx_CO2eq / 1e3, contrails["co2eq_annual_t"], vsl)
+costs = monetize_impacts(morts_o3, morts_pm, CO2_yr / 1e3, NOx_CO2eq / 1e3, contrails["co2eq_annual_t"], vsl)   # using monetize_impacts to calculate mortalities costs as well as climate
 print("Monetised impacts (USD2024/yr):")
 for k, v in costs.items():
     print(f"  {k}: {v / 1e6:.3f} million")
 
-
-# ---------------- Results_Basic/numerical.dat ----------------
+# ---------------- Results_Basic/numerical.dat ----------------\
+# this code was made to attach all of the above calulated metrics into the results_basic file required by the brief.
 numerical_basic = [
     ("Annual cruise fuel burn",                                  fuel_yr,                                "kg/yr"),
     ("Annual cruise CO2 emissions",                              CO2_yr,                                 "kg CO2/yr"),
