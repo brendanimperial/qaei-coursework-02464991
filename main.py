@@ -13,7 +13,7 @@ from qaei_ADVANCEDmissionandemissions_helpers import (nvPM_EI_MEEM, load_ps_para
 from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_mission, calc_area, run_ctm, calc_burden, calc_column, calc_exposure, process_atmos, calc_co2eq, plot_grid_map, plot_sfc_cs)
 from qaei_contrailmodelling_helpers import (p_sat_liquid, p_sat_ice, mixing_line, estimate_critical_temperature, survival_fraction, predict_contrail, load_contrails, contrail_co2eq, plot_monthly_ef)
 from qaei_output_helpers import (make_results_dir, write_numerical)
-from qaei_impactquantification_helpers import (pm25_to_morts, o3_to_morts, health_impact,aggregate_co2e, fred_annual, calc_us_vsl, deaths_to_usd, co2e_to_usd, monetize_impacts, fuel_cost_usd, contrail_ice_scaling)
+from qaei_impactquantification_helpers import (pm25_to_morts, o3_to_morts, health_impact,aggregate_co2e, fred_annual, calc_us_vsl, deaths_to_usd, co2e_to_usd, monetize_impacts, fuel_cost_usd, contrail_ice_scaling,JET_PRICE, KG_PER_GAL)
 from pw1130g_pycycle import run_pw1130g_cached
 
 # ---------------- Scenario ----------------
@@ -141,7 +141,6 @@ print("Cruise nvPM number (total):", nvPM_num_cruise, "#")
 
 print("")
 print("TUTORIAL 2:")
-print("")
 
 # Annual operations
 flights_per_year = flights_per_day * days_per_year                      # [-]
@@ -177,6 +176,7 @@ print("Fuel (cruise, annual):", fuel_yr / 1e3, "t/yr")
 print("CO2 (cruise, annual):", CO2_yr / 1e3, "t/yr")
 print("NOx as CO2e:", NOx_CO2eq / 1e3, "t/yr")
 print("Total CO2e (CO2 + NOx):", CO2eq_total / 1e3, "t/yr")
+print("CO2 share of CO2 + NOx:", CO2_yr / CO2eq_total * 100, "%")
 
 # Ozone.png and PM.png: surface changes on the cubed-sphere grid (spec: global maps, pptv and ng m-3)
 grid_data = xr.open_dataset(os.path.join(data_dir, "GC_Output", "c48_grid.nc4"))                   # cubed-sphere lat/lon for plotting
@@ -195,6 +195,8 @@ print("Saved Ozone.png and PM.png")
 print("")
 print("TUTORIAL 3:")
 print("")
+
+t0_UTC = 9.0                                                            # simulated take-off time [h UTC] (from brief)
 
 # Contrail formation at cruise: saturation vapour pressures (WMO approximations)
 e_sl_cruise = p_sat_liquid(T_cruise)                                    # saturation over liquid water at cruise [Pa]
@@ -246,6 +248,7 @@ print("Flights with net cooling contrail:", contrails["frac_cooling_pct"], "%")
 print("Flights with no persistent contrail:", contrails["frac_none_pct"], "%")
 print("Contrail climate impact (annual):", contrails["co2eq_annual_t"], "tCO2eq/yr")
 print("Contrail climate impact (1 standard error):", contrails["co2eq_annual_se_t"], "tCO2eq/yr")
+print("Local solar time, take-off -> end of cruise:", t0_UTC + origin_lon / 15, "->", t0_UTC + flight_time / 3600 + destination_lon / 15, "h")
 
 # Monthly contrail energy forcing figure (for the report)
 plot_monthly_ef(ef_flights, t_flights, dist_contrail_km, os.path.join(figures_dir, "Contrails_monthly.png"))
@@ -337,6 +340,11 @@ print("SAF / BAU surviving ice crystals:", n_ratio_SAF)
 print("SAF contrail EF factor (mean, low, high):", f_ctr_SAF["mean"], f_ctr_SAF["low"], f_ctr_SAF["high"])
 print("SAF O3 mortalities:", morts_o3_SAF, "deaths/yr")
 print("SAF PM2.5 mortalities:", morts_pm_SAF, "deaths/yr")
+print("Jet fuel price:", JET_PRICE / KG_PER_GAL * 1e3, "USD2024/t")
+print("SAF NOx (cruise, annual):", f_NOx_SAF * NOx_yr / 1e3, "t/yr")
+print("SAF nvPM number (cruise, annual):", 0.5 * nvPM_num_cruise * flights_per_year, "particles/yr")
+print("SAF CO2 + NOx CO2e:", (CO2_yr + f_NOx_SAF * NOx_CO2eq) / 1e3, "t/yr")
+print("SAF contrail climate impact:", f_ctr_SAF["mean"] * contrails["co2eq_annual_t"], "tCO2eq/yr")
 print(f"\n{'':12s} {'BAU':>8s} {'SAF':>8s}   (million USD2024/yr)")
 for k in costs:
     print(f"{k:12s} {costs[k] / 1e6:8.2f} {costs_SAF['mean'][k] / 1e6:8.2f}")
