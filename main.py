@@ -42,7 +42,7 @@ seats = 206                             # 16J + 190Y (useful for defining ASK)
 L_over_D = 20.0                         # estimated cruise L/D
 wingspan = 35.80                        # wingspan of aircraft [m]
 
-# ---------------- Engine: Pratt & Whitney PW1100G ----------------
+# ---------------- Engine: Pratt & Whitney PW1130G-JM ----------------
 engine = "Pratt & Whitney PW1130G-JM"   # defining name for clean outpus
 n_engines = 2                           # no. of engines in use on aircraft
 EEDB_UID = "01P22PW165"                 # engine emissions database ID
@@ -199,47 +199,45 @@ print("")
 t0_UTC = 9.0                                                            # simulated take-off time [h UTC] (from brief)
 
 # Contrail formation at cruise: saturation vapour pressures (WMO approximations)
-e_sl_cruise = p_sat_liquid(T_cruise)                                    # saturation over liquid water at cruise [Pa]
-e_si_cruise = p_sat_ice(T_cruise)                                       # saturation over ice at cruise [Pa]
+e_sl_cruise = p_sat_liquid(T_cruise)                                      # saturation over liquid water at cruise [Pa]
+e_si_cruise = p_sat_ice(T_cruise)                                         # saturation over ice at cruise [Pa]
 print("\nCruise saturation vapour pressure (liquid):", e_sl_cruise, "Pa")
 print("Cruise saturation vapour pressure (ice):", e_si_cruise, "Pa")
-
 # Mixing line gradient (Q = 44 MJ/kg, overall efficiency as Breguet)
-eta_basic = 0.3                                                         # overall propulsion efficiency [-]
-G_cruise = mixing_line(p_cruise, eta_basic)                             # [Pa/K]
+eta_basic = 0.3                                        # overall propulsion efficiency assumed [-]
+G_cruise = mixing_line(p_cruise, eta_basic)            # mixing line calculation[Pa/K]
 print("Mixing line gradient G:", G_cruise, "Pa/K")
-
-# Schmidt-Appleman criterion at cruise for a representative ice-supersaturated region (assumed RHi = 110%)
-RHi_cruise = 1.10                                                       # assumed ambient RHi in an ISSR [-]
-p_h2o_cruise = RHi_cruise * e_si_cruise                                 # ambient water partial pressure [Pa]
-T_LM_cruise, T_LC_cruise = estimate_critical_temperature(G_cruise, p_h2o_cruise)   # Gierens (2021) [K]
-dT_SAC_cruise = T_cruise - T_LC_cruise                                  # < 0 means a contrail forms [K]
-_, T_min_cruise = estimate_critical_temperature(G_cruise, 0.0)          # dry-air threshold (Gierens 2021 Eq. 22) [K]
+# Schmidt-Appleman criterion at cruise for a representative ice-supersaturated region 
+RHi_cruise = 1.10                                                                # assumed ambient RHi = 110% in the ice supersaturated region
+p_h2o_cruise = RHi_cruise * e_si_cruise                                          # ambient water partial pressure [Pa]
+T_LM_cruise, T_LC_cruise = estimate_critical_temperature(G_cruise, p_h2o_cruise) # Gierens (2021) [K]
+dT_SAC_cruise = T_cruise - T_LC_cruise                                           # < 0 means a contrail forms [K]
+_, T_min_cruise = estimate_critical_temperature(G_cruise, 0.0)                   # dry-air threshold from Gierens 2021 Eq. 22 [K]
 print("SAC maximum threshold temperature T_LM:", T_LM_cruise, "K")
 print("SAC threshold temperature T_LC (RHi = 110%):", T_LC_cruise, "K")
 print("SAC dry-air threshold temperature T_min:", T_min_cruise, "K")
 print("dT_SAC at cruise (RHi = 110%):", dT_SAC_cruise, "K")
 
 # Early plume model: activation (Brauer 2021 / Teoh 2022) and vortex survival (LU2025 Supplement code)
-V_cruise = flight_dist_total / flight_time                              # true airspeed [m/s]
-fuel_flow_cruise = fuel_cruise / flight_time                            # whole aircraft [kg/s]
-mass_mid = mass_end + fuel_cruise / 2                                   # mid-cruise mass (assumption) [kg]
+V_cruise = flight_dist_total / flight_time                                                                          # true airspeed [m/s]
+fuel_flow_cruise = fuel_cruise / flight_time                                                                        # whole aircraft [kg/s]
+mass_mid = mass_end + fuel_cruise / 2                                                                               # mid-cruise mass (assumption) [kg]
 f_a, f_Ns, f_surv = survival_fraction(dT_SAC_cruise, T_cruise, p_cruise, RHi_cruise, fuel_flow_cruise, V_cruise,
-                                      mass_mid, wingspan, EI_nvPM_num_cruise)   # [-]
+                                      mass_mid, wingspan, EI_nvPM_num_cruise)                                       # calcualting survival fraction
 N_ice_cruise, _ = predict_contrail(T_cruise, p_cruise, RHi_cruise, eta_basic, fuel_flow_cruise, V_cruise, mass_mid,
-                                   wingspan, EI_nvPM_num_cruise)        # surviving ice crystals [#/m]
+                                   wingspan, EI_nvPM_num_cruise)                                                    # and thus surviving ice crystals [#/m]
 print("Activation fraction f_a:", f_a)
 print("Vortex survival fraction f_Ns:", f_Ns)
 print("Surviving ice crystals per metre (RHi = 110%):", float(N_ice_cruise), "#/m")
 
-# SAF scenario (spec: 50% fewer particles): surviving ice crystals relative to BAU
+# SAF scenario (50% fewer particles) applied to surviving ice crystals relative to business as usual case
 N_ice_SAF, _ = predict_contrail(T_cruise, p_cruise, RHi_cruise, eta_basic, fuel_flow_cruise, V_cruise, mass_mid,
-                                wingspan, 0.5 * EI_nvPM_num_cruise)     # [#/m]
-print("SAF / BAU surviving ice crystals (RHi = 110%):", float(N_ice_SAF / N_ice_cruise))
+                                wingspan, 0.5 * EI_nvPM_num_cruise)                                              # calculating number of ice crystals surviving with 50% less particulates [#/m]
+print("SAF / BAU surviving ice crystals (RHi = 110%):", float(N_ice_SAF / N_ice_cruise)) 
 
 # Contrail climate impact: pre-calculated CoCiP data (basic method), return leg assumed same as outbound
-ef_flights, t_flights, dist_contrail_km = load_contrails(os.path.join(data_dir, "QAEI_Contrails"), data_name)   # [J], [datetime64], [km]
-contrails = contrail_co2eq(ef_flights, flights_per_year)
+ef_flights, t_flights, dist_contrail_km = load_contrails(os.path.join(data_dir, "QAEI_Contrails"), data_name)             # loading the contrail data...[J], [datetime64], [km]
+contrails = contrail_co2eq(ef_flights, flights_per_year)                                                                  # finding co2eq based on the data
 print("\nContrail flights simulated (LHR-BOS outbound, 1 per day; return leg assumed equal):", contrails["n_flights_sim"])
 print("Contrail energy forcing per flight (mean):", contrails["ef_mean_J"], "J")
 print("Contrail energy forcing per flight (std):", contrails["ef_std_J"], "J")
@@ -249,11 +247,9 @@ print("Flights with no persistent contrail:", contrails["frac_none_pct"], "%")
 print("Contrail climate impact (annual):", contrails["co2eq_annual_t"], "tCO2eq/yr")
 print("Contrail climate impact (1 standard error):", contrails["co2eq_annual_se_t"], "tCO2eq/yr")
 print("Local solar time, take-off -> end of cruise:", t0_UTC + origin_lon / 15, "->", t0_UTC + flight_time / 3600 + destination_lon / 15, "h")
-
-# Monthly contrail energy forcing figure (for the report)
+# Monthly contrail EF figure
 plot_monthly_ef(ef_flights, t_flights, dist_contrail_km, os.path.join(figures_dir, "Contrails_monthly.png"))
 print("Saved Contrails_monthly.png")
-
 
 # ----------------------------------------------------------------
 # ------------------------ Tutorial 4 ----------------------------
