@@ -466,20 +466,6 @@ def run_pw1130g(Fn_CR=np.linspace(22.5, 17.5, 6), F00=147.3):
     return dict(P3_LTO=P3_LTO, T3_LTO=T3_LTO, Wf_LTO=Wf_LTO,
                 Fn_CR=Fn_CR, P3_CR=P3_CR, T3_CR=T3_CR, Wf_CR=Wf_CR)
 
-
-# TEMP CACHE - remove before submission (and delete the cache file)
-def run_pw1130g_cached(cache_file='pycycle_cache.npz', **kwargs):
-    """Load pyCycle results from cache_file if it exists; otherwise run the model and save them."""
-    import os
-    if os.path.exists(cache_file):
-        print(f"pyCycle: loading cached results from {cache_file}")
-        with np.load(cache_file) as d:
-            return {k: d[k] for k in d.files}
-    res = run_pw1130g(**kwargs)
-    np.savez(cache_file, **res)
-    return res
-
-
 if __name__ == "__main__":
 
     import time

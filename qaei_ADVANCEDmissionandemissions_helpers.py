@@ -16,14 +16,18 @@ from qaei_missionandemissions_helpers import isa
 A21N_PS = {"ICAO": "A21N", "Manufacturer": "Airbus", "Type": "A321-NEO", "Year_of_first_flight": 2016, "n_engine": 2, "winglets": "yes", "WV": 52, "MTOM_kg": 93500.0, "MLM_kg": 77809.0, "MZFM_kg": 73982.0, "OEM_i_kg": 48482.0, "MPM_i_kg": 25500.0, "MZFM_MTOM": 0.780748663, "OEM_i_MTOM": 0.513368984, "MPM_i_MTOM": 0.267379679, "Sref_m2": 122.4, "span_m": 35.27, "bf_m": 3.95, "delta_2": 0.025084952, "cos_sweep": 0.906307767, "AR": 10.16317729, "psi_0": 8.080988052, "Xo": 0.973612104, "wing_constant": 0.776932809, "j_2": 0.873049689, "j_1": 0.077052255, "CL_do": 0.626442739, "etaL_D_do": 6.502543201, "nominal_F00_ISA_kn": 255.7834783, "mf_max_T_O_SLS_kg_s": 1.771291826, "mf_idle_SLS_kg_s": 0.179714609, "M_des": 0.7527, "CT_des": 0.032774858, "eta_1": 0.379556514, "eta_2": 0.38526913, "Mec": 0.787080092, "Tec": 6.202228431, "FL_max": 391.0104987, "MMO": 0.82, "pi_max_pa": 20882.78822, "pinf_co_pa": 37618.41516, "nominal_opr": 34.13434783, "nominal_bpr": 11.63652174, "nominal_fpr": 1.65}
 
 def load_ps_params(icao, csv_path=None):
-    """Return the Poll-Schumann parameters for aircraft type `icao` as a dict.
-
-    Reads the parameter table shipped with pycontrails unless a custom csv_path is provided (added this to test some values but is not necessarily needed for the coursework) Raises ValueError if the aircraft type is not in the table in pycontrails (or the one specified by user) Important note to Dr. Eastham, this reader may not work if the date for the aircraft parameters located in pycontrails changes (at the time of writing it was ps-aircraft-params-20250328.csv, however this can easily be changed by going into this code and copying the name of the csv ported with pycontrails and putting it below. Hopefully this should not be a problem at the time of marking."""
-    
+    """Return the Poll-Schumann parameters for aircraft type icao as a dict, from the table shipped with pycontrails
+    (any version) or csv_path. Falls back to the hard-coded A21N_PS row if pycontrails or the table is unavailable. Note to Dr. Eastham: this should prevent version issues regarding the pycontrails package."""
+    import glob
     if csv_path is None:
-        import pycontrails                                      # only needed to locate the table
-        csv_path = os.path.join(os.path.dirname(pycontrails.__file__),
-                                "models", "ps_model", "static", "ps-aircraft-params-20250328.csv")
+        try:
+            import pycontrails                                                         # locating the table
+            static = os.path.join(os.path.dirname(pycontrails.__file__), "models", "ps_model", "static")
+            csv_path = sorted(glob.glob(os.path.join(static, "ps-aircraft-params-*.csv")))[-1]   # adding latest version of table
+        except (ImportError, IndexError):
+            if icao == "A21N":
+                return dict(A21N_PS)                                                   # hard-coded copy (20250328 table from when I first set it up)
+            raise
     table = pd.read_csv(csv_path, index_col="ICAO")
     if icao not in table.index:
         raise ValueError(f"Aircraft type '{icao}' not in Poll-Schumann table ({csv_path}).")
@@ -106,7 +110,7 @@ def ps_cruise_performance(m, M, T, p, ps, j3=40.0, deterioration=0.975, LCV=43.1
             "eta_B": eta_B, "CT_etaB": CT_etaB, "x": x, "eta": eta, "ff": ff}
 
 def ps_cruise_fuel(mass_end, distance, M, h, ps, dt=60.0, **ps_kwargs):
-        """Return (total cruise fuel [kg], flight time [s], trajectory dict) using Poll-Schumann, stepping backwards in time
+    """Return (total cruise fuel [kg], flight time [s], trajectory dict) using Poll-Schumann, stepping backwards in time
     from mass_end [kg] at the end of cruise over distance [m] at Mach M and altitude h [m], with time step dt [s]."""
     gamma, R, g = 1.4, 287.05, 9.80665                                                                                    # air properties [-], [J/(kg K)], gravity [m/s2]
 

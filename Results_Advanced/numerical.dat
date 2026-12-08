@@ -1,5 +1,5 @@
 # QAEI coursework - ADVANCED method (Set 1: Emissions)
-# Legacy airline, Airbus A321neo, 2 x Pratt & Whitney PW1130G-JM (TALON X, Block-D), LHR-BOS, 730 flights/yr (one round trip per day), cruise emissions only
+# Legacy airline, Airbus A321neo, 2 x Pratt & Whitney PW1130G-JM, LHR-BOS, 730 flights/yr (one round trip per day), cruise emissions only
 # Fuel: Poll-Schumann (PS-table mass); NOx: pyCycle PW1130G + P3T3; nvPM: MEEM
 # Contrails: pre-calculated CoCiP (as basic)
 # Valuation: VSL 12.93 M USD2024 (US EPA, scaled with FRED data); SCC 226 USD2024/tCO2 (US EPA 2023)

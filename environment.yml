@@ -1,17 +1,17 @@
 name: contrails
 channels:
-  - defaults
+  - conda-forge
 dependencies:
-  - numpy
   - python=3.11
-  - netcdf4
+  - numpy
+  - scipy
   - pandas
   - xarray
-  - cartopy
+  - netcdf4
   - matplotlib
-  - scipy
-  - jupyterlab
-  - pycontrails
-  - ipykernel
-  - tqdm
-prefix: C:\Users\Brendan\miniconda3\envs\contrails
+  - cartopy
+  - pycontrails=0.55.0
+  - pip
+  - pip:
+      - openmdao==3.45.2
+      - https://github.com/OpenMDAO/pyCycle/archive/ee7e16126a7a54b5fe35292c53b7eb4e9572620b.zip

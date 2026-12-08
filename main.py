@@ -14,7 +14,7 @@ from qaei_atmosphericresptoemissions_helpers import (calc_waypoints, grid_missio
 from qaei_contrailmodelling_helpers import (p_sat_liquid, p_sat_ice, mixing_line, estimate_critical_temperature, survival_fraction, predict_contrail, load_contrails, contrail_co2eq, plot_monthly_ef)
 from qaei_output_helpers import (make_results_dir, write_numerical)
 from qaei_impactquantification_helpers import (pm25_to_morts, o3_to_morts, health_impact,aggregate_co2e, fred_annual, calc_us_vsl, deaths_to_usd, co2e_to_usd, monetize_impacts, fuel_cost_usd, contrail_ice_scaling,JET_PRICE, KG_PER_GAL)
-from pw1130g_pycycle import run_pw1130g_cached
+#from pw1130g_pycycle import run_pw1130g_cached
 
 # ---------------- Scenario ----------------
 airline = "Legacy"
@@ -383,7 +383,14 @@ for key, label, m_end in [("table", "PS-table mass", mass_end_PS), ("card", "Dat
     print(f"PS cruise fuel ({label}):", fuel_PS[key], "kg")
 
 # ADVANCED: NOx emissions using pyCycle:
-res = run_pw1130g_cached()                                                                        # pyCycle PW1130G results: P3, T3 and net thrust at cruise and LTO points
+# pyCycle engine model: run it if OpenMDAO/pyCycle are installed, otherwise load the committed results
+try:
+    from pw1130g_pycycle import run_pw1130g
+    res = run_pw1130g()                                                    # P3 [kPa], T3 [K], thrust [kN] at LTO and cruise points
+except ImportError:
+    with np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "pycycle_results.npz")) as d:
+        res = {k: d[k] for k in d.files}                                   # same results, saved from a pyCycle run
+    print("pyCycle not installed: loaded pycycle_results.npz")                                                                       # pyCycle PW1130G results: P3, T3 and net thrust at cruise and LTO points
 EI_cr = NOx_EI_P3T3(res['P3_CR'], res['T3_CR'], res['P3_LTO'], res['T3_LTO'], EI_NOx_LTO)         # P3T3 method: LTO EI NOx corrected to cruise combustor conditions [g/kg]
 
 NOx_step_PS, NOx_PS, EI_NOx_PS = {}, {}, {}                                                       # NOx per step [kg], total [kg] and mean EI [g/kg] for each mass case

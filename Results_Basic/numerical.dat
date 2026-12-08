@@ -1,5 +1,5 @@
 # QAEI coursework - BASIC methods
-# Legacy airline, Airbus A321neo, 2 x Pratt & Whitney PW1130G-JM (TALON X, Block-D), LHR-BOS, 730 flights/yr (one round trip per day), cruise emissions only
+# Legacy airline, Airbus A321neo, 2 x Pratt & Whitney PW1130G-JM, LHR-BOS, 730 flights/yr (one round trip per day), cruise emissions only
 # Contrails: pre-calculated CoCiP (LHR-BOS, 365 flights, 2019); return leg assumed equal to outbound
 # Valuation: VSL 12.93 M USD2024 (US EPA, scaled with FRED data); SCC 226 USD2024/tCO2 (US EPA 2023)
 Annual cruise fuel burn                                           1.04471e+07  kg/yr

@@ -7,4 +7,3 @@ GC_Output/
 QAEI_Contrails/
 *_out/
 *.out
-pycycle_cache.npz
