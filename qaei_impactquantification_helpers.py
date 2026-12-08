@@ -91,7 +91,6 @@ def monetize_impacts(morts_o3, morts_pm, co2_t, nox_co2e_t, contrail_co2e_t, vsl
     return costs
 
 # Post-Tutorials: SAF scenario (fuel cost and contrail response to fewer ice crystals)
-
 JET_PRICE = 2.338            # jet fuel price [USD2024/gal] (EIA US Gulf Coast kerosene-type jet fuel spot, 2024 annual mean)
 KG_PER_GAL = 3.785 * 0.80    # fuel mass per US gallon [kg/gal] (3.785 L/gal x 0.80 kg/L)
 
@@ -110,5 +109,5 @@ def contrail_ice_scaling(n_ratio, case="mean"):
     """Return the factor [-] by which contrail energy forcing scales when the surviving ice crystal number falls to
     n_ratio [-] of its BAU value, interpolated from Burkhardt et al. (2018) Fig. 1f (global ECHAM5 contrail cirrus RF,
     contrails initialised after the vortex phase). case = "mean", "low" or "high" (90% range)."""
-    return np.interp(n_ratio, N_ICE_B18, RF_B18[case])      # 
+    return np.interp(n_ratio, N_ICE_B18, RF_B18[case])    # Scaling the EF based on the number of ice
     

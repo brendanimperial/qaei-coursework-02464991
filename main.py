@@ -314,19 +314,19 @@ print("SAF SCENARIO:")
 print("")
 
 # SAF (CW brief): 5% less NOx, 50% fewer nvPM particles, sulphur-free, double the fuel price.
-f_NOx_SAF = 0.95                                                        # NOx scaling, applied to the linear CTM response [-]
-n_ratio_SAF = float(N_ice_SAF / N_ice_cruise)                           # surviving ice crystal ratio from Tutorial 3 [-]
-extra_cost_SAF = fuel_cost_usd(fuel_yr / 1e3)                           # SAF at 2x price -> extra cost = 1x fuel bill [USD2024/yr]
+f_NOx_SAF = 0.95                                                        # NOx scaling, applied to the linear CTM response
+n_ratio_SAF = float(N_ice_SAF / N_ice_cruise)                           # surviving ice crystal ratio from Tutorial 3
+extra_cost_SAF = fuel_cost_usd(fuel_yr / 1e3)                           # SAF at 2x price [USD2024/yr]
 
 morts_o3_SAF, morts_pm_SAF = health_impact(f_NOx_SAF * impacts["dO3_sfc_exposure_ppbv"],
                                            f_NOx_SAF * impacts["dPM_sfc_exposure_ugm3"])   # [deaths/yr]
 
-costs_SAF, f_ctr_SAF = {}, {}                                           # central case and Burkhardt et al. (2018) 90% range
+costs_SAF, f_ctr_SAF = {}, {}                                                                                  # central case and Burkhardt et al. (2018) 90% range
 for case in ["mean", "low", "high"]:
-    f_ctr_SAF[case] = contrail_ice_scaling(n_ratio_SAF, case)           # contrail EF scaling [-]
+    f_ctr_SAF[case] = contrail_ice_scaling(n_ratio_SAF, case)                                                  # contrail EF scaling [-]
     costs_SAF[case] = monetize_impacts(morts_o3_SAF, morts_pm_SAF, CO2_yr / 1e3, f_NOx_SAF * NOx_CO2eq / 1e3,
-                                       f_ctr_SAF[case] * contrails["co2eq_annual_t"], vsl)          # [USD2024/yr]
-avoided_SAF = {case: costs["total"] - costs_SAF[case]["total"] for case in costs_SAF}   # damage avoided [USD2024/yr]
+                                       f_ctr_SAF[case] * contrails["co2eq_annual_t"], vsl)                     # [USD2024/yr]
+avoided_SAF = {case: costs["total"] - costs_SAF[case]["total"] for case in costs_SAF}                          # damage avoided [USD2024/yr]
 
 print("SAF / BAU surviving ice crystals:", n_ratio_SAF)
 print("SAF contrail EF factor (mean, low, high):", f_ctr_SAF["mean"], f_ctr_SAF["low"], f_ctr_SAF["high"])
@@ -346,15 +346,15 @@ for case in ["mean", "low", "high"]:
           f"{(avoided_SAF[case] - extra_cost_SAF) / 1e6:.2f} million USD2024/yr")
 
 # Cost-benefit metrics for the report
-share_AQ = costs["air_quality"] / costs["total"]                                 # air-quality share of BAU damage [-]
-breakeven_premium = avoided_SAF["mean"] / extra_cost_SAF                         # max SAF price premium for net zero (fraction of fuel price) [-]
-breakeven_LCA = (extra_cost_SAF - avoided_SAF["mean"]) / costs["CO2"]            # min life-cycle CO2 credit for net zero [-]
+share_AQ = costs["air_quality"] / costs["total"]                         # air-quality share of BAU damage 
+breakeven_premium = avoided_SAF["mean"] / extra_cost_SAF                 # max SAF price premium for net zero (fraction of fuel price) 
+breakeven_LCA = (extra_cost_SAF - avoided_SAF["mean"]) / costs["CO2"]    # min life-cycle CO2 credit for net zero 
 
 # NOx uncertainty (Appendix B, sensitivity_advanced.py): scales the NOx-driven part of the avoided damage linearly
-NOx_range = [-0.113, 0.063]                                                      # NOx uncertainty range [-]
-avoided_NOx = sum(costs[k] - costs_SAF["mean"][k] for k in ["O3", "PM2.5", "NOx"])  # NOx-driven avoided damage [USD2024/yr]
-avoided_ctr = costs["contrails"] - costs_SAF["mean"]["contrails"]                # contrail avoided damage [USD2024/yr]
-avoided_NOx_range = [avoided_NOx * (1 + r) + avoided_ctr for r in NOx_range]     # avoided damage over NOx range [USD2024/yr]
+NOx_range = [-0.113, 0.063]                                                        # NOx uncertainty range 
+avoided_NOx = sum(costs[k] - costs_SAF["mean"][k] for k in ["O3", "PM2.5", "NOx"]) # NOx-driven avoided damage [USD2024/yr]
+avoided_ctr = costs["contrails"] - costs_SAF["mean"]["contrails"]                  # contrail avoided damage [USD2024/yr]
+avoided_NOx_range = [avoided_NOx * (1 + r) + avoided_ctr for r in NOx_range]       # avoided damage over NOx range [USD2024/yr]
 
 print("\nAir-quality share of BAU damage:", share_AQ * 100, "%")
 print("Break-even SAF price premium:", breakeven_premium * 100, "%")
@@ -363,58 +363,51 @@ print("Damage avoided over NOx range:", avoided_NOx_range[0] / 1e6, "to", avoide
 print("Net benefit over NOx range:", (avoided_NOx_range[0] - extra_cost_SAF) / 1e6, "to",
       (avoided_NOx_range[1] - extra_cost_SAF) / 1e6, "million USD2024/yr")
 
-
-
 # ----------------------------------------------------------------
 # ------------------ ADVANCED Method (Set 1) ---------------------
 # ----------------------------------------------------------------
 
-# ---------------- ADVANCED: Poll-Schumann (PS) fuel burn ----------------
+# ADVANCED: Poll-Schumann (PS) fuel burn 
 ps = load_ps_params("A21N")                                             # PS aircraft parameters (Part 3, Tables 1-2)
 mass_end_PS = ps["OEM_i_kg"] + seats * 100.0 * load_factor              # end-of-cruise mass using PS-table empty mass [kg]
 mass_end_card = mass_end                                                # end-of-cruise mass using data-card estimate [kg]
 
-# PS cruise fuel burn, 1-minute backward stepping, for both mass cases (trajectories kept for emissions and gridding)
-traj_PS = {}                                                            # PS trajectory for each mass case
-fuel_PS = {}                                                            # PS total cruise fuel for each mass case [kg]
+traj_PS = {}                                                                                                   # PS trajectory for each mass case
+fuel_PS = {}                                                                                                   # PS total cruise fuel for each mass case [kg]
 print("\nADVANCED")
-for key, label, m_end in [("table", "PS-table mass", mass_end_PS), ("card", "Data-card mass", mass_end_card)]:
-    fuel_PS[key], time_PS, tr = ps_cruise_fuel(m_end, flight_dist_total, mach_cruise, h_cruise_m, ps)
-    pos = gc_positions(origin_coords, destination_coords, tr["s_mid"] / flight_dist_total)         # step midpoint positions [deg]
-    tr["lat"], tr["lon"] = pos[:, 0], pos[:, 1]
-    traj_PS[key] = tr
+for key, label, m_end in [("table", "PS-table mass", mass_end_PS), ("card", "Data-card mass", mass_end_card)]: # looping over the two end-of-cruise mass cases [kg]
+    fuel_PS[key], time_PS, tr = ps_cruise_fuel(m_end, flight_dist_total, mach_cruise, h_cruise_m, ps)          # stepping back from end mass: cruise fuel [kg], time [s] and step-by-step trajectory
+    pos = gc_positions(origin_coords, destination_coords, tr["s_mid"] / flight_dist_total)                     # step midpoint positions along the great circle [deg]
+    tr["lat"], tr["lon"] = pos[:, 0], pos[:, 1]                                                                # attaching lat/lon to each step for gridding [deg]
+    traj_PS[key] = tr                                                                                          # storing the trajectory for this mass case
     print(f"PS cruise fuel ({label}):", fuel_PS[key], "kg")
 
 # ADVANCED: NOx emissions using pyCycle:
+res = run_pw1130g_cached()                                                                        # pyCycle PW1130G results: P3, T3 and net thrust at cruise and LTO points
+EI_cr = NOx_EI_P3T3(res['P3_CR'], res['T3_CR'], res['P3_LTO'], res['T3_LTO'], EI_NOx_LTO)         # P3T3 method: LTO EI NOx corrected to cruise combustor conditions [g/kg]
 
-res = run_pw1130g_cached()
-EI_cr = NOx_EI_P3T3(res['P3_CR'], res['T3_CR'], res['P3_LTO'], res['T3_LTO'], EI_NOx_LTO)
-
-NOx_step_PS, NOx_PS, EI_NOx_PS = {}, {}, {}
-for key, label in [("table", "PS-table mass"), ("card", "Data-card mass")]:
-    tr = traj_PS[key]
+NOx_step_PS, NOx_PS, EI_NOx_PS = {}, {}, {}                                                       # NOx per step [kg], total [kg] and mean EI [g/kg] for each mass case
+for key, label in [("table", "PS-table mass"), ("card", "Data-card mass")]:                       # looping over the two mass cases
+    tr = traj_PS[key]                                                                             # PS trajectory for this mass case
     NOx_step_PS[key], NOx_PS[key], EI_NOx_PS[key] = calc_NOx_trajectory(
-        tr["thrust"] / n_engines / 1e3, tr["fuel"], res['Fn_CR'], EI_cr)      # thrust per engine [kN], step fuel [kg]
-    print(f"Cruise EI NOx ({label}):", EI_NOx_PS[key], "g/kg")
+        tr["thrust"] / n_engines / 1e3, tr["fuel"], res['Fn_CR'], EI_cr)                          # EI matched to each step's thrust per engine [kN], times step fuel [kg]
+    print(f"Cruise EI NOx ({label}):", EI_NOx_PS[key], "g/kg")                                  
     print(f"Cruise NOx ({label}):", NOx_PS[key], "kg")
 
-# ADVANCED: nvPM emissions (kg and #) using MEEM along the PS trajectory
-
+# ADVANCED: nvPM emissions (kg and #) using MEEM along the PS trajectory:
 EI_nvPM_mass_MEEM, EI_nvPM_num_MEEM = nvPM_EI_MEEM(np.array([EI_nvPM_mass_LTO, EI_nvPM_num_LTO]),
-                                                   mach_cruise, T_cruise, p_cruise, OPR)   # [mg/kg], [#/kg]
+                                                   mach_cruise, T_cruise, p_cruise, OPR)          # MEEM: LTO nvPM EIs scaled to cruise T, p and Mach via OPR [mg/kg], [#/kg]
 print("Cruise EI nvPM mass:", EI_nvPM_mass_MEEM, "mg/kg")
-print("Cruise EI nvPM number:", EI_nvPM_num_MEEM, "#/kg")
-
-nvPM_mass_PS, nvPM_num_PS = {}, {}
-for key, label in [("table", "PS-table mass"), ("card", "Data-card mass")]:
-    nvPM_mass_PS[key] = EI_nvPM_mass_MEEM * traj_PS[key]["fuel"].sum() / 1e6     # [kg]
-    nvPM_num_PS[key] = EI_nvPM_num_MEEM * traj_PS[key]["fuel"].sum()             # [#]
+print("Cruise EI nvPM number:", EI_nvPM_num_MEEM, "#/kg")                                         
+nvPM_mass_PS, nvPM_num_PS = {}, {}                                                                # cruise nvPM mass [kg] and number [#] for each mass case
+for key, label in [("table", "PS-table mass"), ("card", "Data-card mass")]:                       # looping over the two mass cases
+    nvPM_mass_PS[key] = EI_nvPM_mass_MEEM * traj_PS[key]["fuel"].sum() / 1e6                      # EI x total PS cruise fuel [kg]
+    nvPM_num_PS[key] = EI_nvPM_num_MEEM * traj_PS[key]["fuel"].sum()                              # EI x total PS cruise fuel [#]
     print(f"Cruise nvPM number ({label}):", nvPM_num_PS[key], "#")
 
-# ---------------- ADVANCED: composition, climate and outputs ----------------
+# ADVANCED: composition, climate and outputs\
 results_adv = make_results_dir("Results_Advanced")
 case = "table"                                                          # main advanced case: PS-table mass ("card" = sensitivity)
-
 fuel_adv = traj_PS[case]["fuel"].sum()                                  # cruise fuel per flight [kg]
 NOx_adv = NOx_PS[case]                                                  # cruise NOx per flight [kg]
 NOx_annual_adv = NOx_adv * flights_per_year                             # [kg/yr]
@@ -422,39 +415,38 @@ nvPM_num_annual_adv = nvPM_num_PS[case] * flights_per_year              # [#/yr]
 print("NOx (cruise, annual):", NOx_annual_adv / 1e3, "t/yr")
 
 # Fuelburn.png from the PS trajectory (gridded along the route)
-tr = traj_PS[case]
+tr = traj_PS[case]                                                                                                             # PS trajectory for the chosen mass case
 lat_c, lon_c, fuel_grid_adv = grid_trajectory(origin_coords, destination_coords, tr["s_mid"] / flight_dist_total,
-                                              tr["fuel"] * flights_per_year)                    # [kg/yr per cell]
+                                              tr["fuel"] * flights_per_year)                                                   # binning each step's annual fuel at its midpoint [kg/yr per cell]
 plot_grid_map(lat_c, lon_c, fuel_grid_adv / (calc_area(lat_c, lon_c) / 1e6), os.path.join(results_adv, "Fuelburn.png"),
-              "Annual cruise fuel burned [kg km$^{-2}$ yr$^{-1}$]", "PS cruise fuel burn, LHR-BOS (A321neo, 2 flights/day)")
+              "Annual cruise fuel burned [kg km$^{-2}$ yr$^{-1}$]", "PS cruise fuel burn, LHR-BOS (A321neo, 2 flights/day)")   # plotting fuel per unit area [kg km-2 yr-1]
 print("Saved Fuelburn.png")
 
 # CTM scaled by advanced NOx
 scale_adv, delta_adv, base_adv = run_ctm(os.path.join(data_dir, "Emissions", f"{data_name}.nc"),
                                          os.path.join(data_dir, "GC_Output", "atlantic_data_v2.npz"),
-                                         os.path.join(data_dir, "GC_Output", "base_data_v2.npz"), NOx_annual_adv)
-impacts_adv = process_atmos(delta_adv, base_adv, os.path.join(data_dir, "GC_Output", "Population_2015_c48.nc"))
+                                         os.path.join(data_dir, "GC_Output", "base_data_v2.npz"), NOx_annual_adv)              # same linear scaling as Tutorial 2, using the advanced annual NOx [kg/yr]
+impacts_adv = process_atmos(delta_adv, base_adv, os.path.join(data_dir, "GC_Output", "Population_2015_c48.nc"))                # burden, column and surface exposures (advanced)
 print("Change in global O3 burden:", impacts_adv["dO3_burden_kg"] / 1e3, "t")
 print("Change in surface O3 exposure:", impacts_adv["dO3_sfc_exposure_ppbv"] * 1e3, "pptv")
 print("Change in surface PM2.5 exposure:", impacts_adv["dPM_sfc_exposure_ugm3"] * 1e3, "ng/m3")
 
 # CO2 + NOx climate impact
-fuel_yr_adv, CO2_yr_adv, NOx_yr_adv, NOx_CO2eq_adv, CO2eq_total_adv = calc_co2eq(fuel_adv, NOx_adv, flights_per_year)
+fuel_yr_adv, CO2_yr_adv, NOx_yr_adv, NOx_CO2eq_adv, CO2eq_total_adv = calc_co2eq(fuel_adv, NOx_adv, flights_per_year)          # annual fuel, CO2, NOx and CO2e using PS fuel and P3T3 NOx [kg/yr]
 print("Total CO2e (CO2 + NOx):", CO2eq_total_adv / 1e3, "t/yr")
 
 # Ozone.png and PM.png
 f, ax, _, _ = plot_sfc_cs(grid_data, delta_adv["mean_sfc_O3"] * 1e12, "Change in surface O$_3$ [pptv]",
-                          "Change in annual mean surface ozone, LHR-BOS (advanced)")
+                          "Change in annual mean surface ozone, LHR-BOS (advanced)")                                     # plotting change in surface ozone, mol/mol -> pptv
 f.savefig(os.path.join(results_adv, "Ozone.png"), dpi=200, bbox_inches="tight")
 f, ax, _, _ = plot_sfc_cs(grid_data, delta_adv["mean_sfc_PM"] * 1e3, "Change in surface PM$_{2.5}$ [ng m$^{-3}$]",
-                          "Change in annual mean surface PM$_{2.5}$, LHR-BOS (advanced)")
+                          "Change in annual mean surface PM$_{2.5}$, LHR-BOS (advanced)")                                # plotting change in surface PM2.5, ug m-3 -> ng m-3
 f.savefig(os.path.join(results_adv, "PM.png"), dpi=200, bbox_inches="tight")
 print("Saved Ozone.png and PM.png")
-
 # Health and monetised impacts (Tutorial 4 routines, advanced inputs)
-morts_o3_adv, morts_pm_adv = health_impact(impacts_adv["dO3_sfc_exposure_ppbv"], impacts_adv["dPM_sfc_exposure_ugm3"])
+morts_o3_adv, morts_pm_adv = health_impact(impacts_adv["dO3_sfc_exposure_ppbv"], impacts_adv["dPM_sfc_exposure_ugm3"])   # O3 and PM2.5 mortalities from advanced exposures [deaths/yr]
 costs_adv = monetize_impacts(morts_o3_adv, morts_pm_adv, CO2_yr_adv / 1e3, NOx_CO2eq_adv / 1e3,
-                             contrails["co2eq_annual_t"], vsl)
+                             contrails["co2eq_annual_t"], vsl)                                                           # monetised impacts [USD2024/yr]; contrails kept from the basic CoCiP data
 print("O3 mortalities:", morts_o3_adv, "deaths/yr")
 print("PM2.5 mortalities:", morts_pm_adv, "deaths/yr")
 print("Monetised impacts, total:", costs_adv["total"] / 1e6, "million USD2024/yr")

@@ -18,11 +18,7 @@ A21N_PS = {"ICAO": "A21N", "Manufacturer": "Airbus", "Type": "A321-NEO", "Year_o
 def load_ps_params(icao, csv_path=None):
     """Return the Poll-Schumann parameters for aircraft type `icao` as a dict.
 
-    Reads the parameter table shipped with pycontrails unless a custom csv_path is provided (added this to test some values but is not necessarily needed for the coursework)
-    
-    Raises ValueError if the aircraft type is not in the table in pycontrails (or the one specified by user)
-    
-        Important note to Dr. Eastham, this reader may not work if the date for the aircraft parameters located in pycontrails changes (at the time of writing it was ps-aircraft-params-20250328.csv, however this can easily be changed by going into this code and copying the name of the csv ported with pycontrails and putting it below. Hopefully this should not be a problem at the time of marking."""
+    Reads the parameter table shipped with pycontrails unless a custom csv_path is provided (added this to test some values but is not necessarily needed for the coursework) Raises ValueError if the aircraft type is not in the table in pycontrails (or the one specified by user) Important note to Dr. Eastham, this reader may not work if the date for the aircraft parameters located in pycontrails changes (at the time of writing it was ps-aircraft-params-20250328.csv, however this can easily be changed by going into this code and copying the name of the csv ported with pycontrails and putting it below. Hopefully this should not be a problem at the time of marking."""
     
     if csv_path is None:
         import pycontrails                                      # only needed to locate the table
@@ -110,22 +106,18 @@ def ps_cruise_performance(m, M, T, p, ps, j3=40.0, deterioration=0.975, LCV=43.1
             "eta_B": eta_B, "CT_etaB": CT_etaB, "x": x, "eta": eta, "ff": ff}
 
 def ps_cruise_fuel(mass_end, distance, M, h, ps, dt=60.0, **ps_kwargs):
-    """Return total cruise fuel burn [kg] using Poll-Schumann, stepping backwards in time from end of cruise.
-    mass_end = aircraft mass at end of cruise [kg], distance = cruise distance [m], M = cruise Mach [-],
-    h = cruise altitude [m], ps = PS parameter dict, dt = time step [s].
-    ps_kwargs are passed to ps_cruise_performance (e.g. j3, deterioration, LCV).
-    Returns (fuel_total [kg], flight_time [s], trajectory dict of arrays ordered from start to end of cruise).
-    Each trajectory row describes one time step; t, s, m are at the END of the step, t_mid and s_mid at its midpoint."""
-    gamma, R, g = 1.4, 287.05, 9.80665                                  # air properties [-], [J/(kg K)], gravity [m/s2]
+        """Return (total cruise fuel [kg], flight time [s], trajectory dict) using Poll-Schumann, stepping backwards in time
+    from mass_end [kg] at the end of cruise over distance [m] at Mach M and altitude h [m], with time step dt [s]."""
+    gamma, R, g = 1.4, 287.05, 9.80665                                                                                    # air properties [-], [J/(kg K)], gravity [m/s2]
 
     # 1. Atmosphere and speed (constant: fixed altitude and Mach)
-    T, p = isa(h)                                                       # ISA static temperature [K] and pressure [Pa]
-    V = M * np.sqrt(gamma * R * T)                                      # true airspeed [m/s]
+    T, p = isa(h)                      # ISA static temperature [K] and pressure [Pa]
+    V = M * np.sqrt(gamma * R * T)     # true airspeed [m/s]
 
     # 2. Initialise at END of cruise
-    m = mass_end                                                        # current mass [kg]
-    s = distance                                                        # distance from start of cruise [m]
-    t = 0.0                                                             # time elapsed, counted backwards from end of cruise [s]
+    m = mass_end                                                                          # current mass [kg]
+    s = distance                                                                          # distance from start of cruise [m]
+    t = 0.0                                                                               # time elapsed, counted backwards from end of cruise [s]
     hist = {"t": [], "s": [], "m": [], "ff": [], "dt": [], "L_over_D": [], "thrust": []}  # filled end -> start
 
     # 3. Step backwards in time until the start of cruise is reached
@@ -149,8 +141,8 @@ def ps_cruise_fuel(mass_end, distance, M, h, ps, dt=60.0, **ps_kwargs):
     traj["t_mid"] = traj["t"] - 0.5 * traj["dt"]                        # time at step midpoint [s]
     traj["s_mid"] = traj["s"] - 0.5 * V * traj["dt"]                    # distance at step midpoint [m] (use for gridding)
     n = len(traj["t"])
-    traj["M"] = np.full(n, M); traj["h"] = np.full(n, h)               # flight condition at each step (for pyCycle)
-    traj["T"] = np.full(n, T); traj["p"] = np.full(n, p)
+    traj["M"] = np.full(n, M); traj["h"] = np.full(n, h)                # flight condition at each step (for pyCycle)
+    traj["T"] = np.full(n, T); traj["p"] = np.full(n, p)                # flight condition at each step (for pyCycle)
     return fuel_total, t, traj
 
 def gc_positions(start, end, frac):
@@ -158,18 +150,18 @@ def gc_positions(start, end, frac):
     distance from start to end (lat, lon) tuples [deg]. Same spherical interpolation as calc_waypoints (Tutorial 2),
     but at arbitrary fractions so points can follow a trajectory rather than being evenly spaced."""
 
-    lat1, lon1 = np.radians(start)                                                                           # start (lat, lon) [rad]
-    lat2, lon2 = np.radians(end)                                                                             # end (lat, lon) [rad]
-    delta = np.arccos(np.cos(lat1) * np.cos(lat2) * np.cos(lon1 - lon2) + np.sin(lat1) * np.sin(lat2))       # central angle [rad]
-    f = np.asarray(frac, dtype=float)                                                                        # fractions along route [-]
-    A = np.sin((1 - f) * delta) / np.sin(delta)                                                              # start point weight
-    B = np.sin(f * delta) / np.sin(delta)                                                                    # end point weight
-    x = A * np.cos(lat1) * np.cos(lon1) + B * np.cos(lat2) * np.cos(lon2)                                    # x-component of unit vector
-    y = A * np.cos(lat1) * np.sin(lon1) + B * np.cos(lat2) * np.sin(lon2)                                    # y-component of unit vector
-    z = A * np.sin(lat1) + B * np.sin(lat2)                                                                  # z-component of unit vector
-    lat = np.arctan2(z, np.sqrt(x**2 + y**2))                                                                # latitude [rad]
-    lon = np.arctan2(y, x)                                                                                   # longitude [rad]
-    return np.column_stack((np.degrees(lat), np.degrees(lon)))                                               # (n, 2) [deg]
+    lat1, lon1 = np.radians(start)                                                                        # start (lat, lon) [rad]
+    lat2, lon2 = np.radians(end)                                                                          # end (lat, lon) [rad]
+    delta = np.arccos(np.cos(lat1) * np.cos(lat2) * np.cos(lon1 - lon2) + np.sin(lat1) * np.sin(lat2))    # central angle [rad]
+    f = np.asarray(frac, dtype=float)                                                                     # fractions along route [-]
+    A = np.sin((1 - f) * delta) / np.sin(delta)                                                           # start point weight
+    B = np.sin(f * delta) / np.sin(delta)                                                                 # end point weight
+    x = A * np.cos(lat1) * np.cos(lon1) + B * np.cos(lat2) * np.cos(lon2)                                 # x-component of unit vector
+    y = A * np.cos(lat1) * np.sin(lon1) + B * np.cos(lat2) * np.sin(lon2)                                 # y-component of unit vector
+    z = A * np.sin(lat1) + B * np.sin(lat2)                                                               # z-component of unit vector
+    lat = np.arctan2(z, np.sqrt(x**2 + y**2))                                                             # latitude [rad]
+    lon = np.arctan2(y, x)                                                                                # longitude [rad]
+    return np.column_stack((np.degrees(lat), np.degrees(lon)))                                            # (n, 2) [deg]
 
 def grid_trajectory(start, end, frac, E_step, dlat=1.0, dlon=1.0):
     """Return (lat centres [deg], lon centres [deg], (n_lat, n_lon) grid of emission per cell [units of E_step]) for a trajectory
@@ -177,13 +169,13 @@ def grid_trajectory(start, end, frac, E_step, dlat=1.0, dlon=1.0):
     E_step = emission in each step (e.g. PS fuel per step x flights per year). Each step is binned at its midpoint.
     Advanced counterpart to grid_mission (Tutorial 2), which shares the emission equally between segments."""
 
-    pos = gc_positions(start, end, frac)                                                                     # (n, 2) step midpoint positions [deg]
-    lat_c = np.arange(-90 + dlat / 2, 90, dlat)                                                              # cell-centre latitudes [deg]
-    lon_c = np.arange(-180 + dlon / 2, 180, dlon)                                                            # cell-centre longitudes [deg]
-    grid = np.zeros((lat_c.size, lon_c.size))                                                                # empty emissions grid
-    i = np.floor((pos[:, 0] + 90) / dlat).astype(int)                                                        # row index of each midpoint's cell
-    j = np.floor((pos[:, 1] + 180) / dlon).astype(int)                                                       # column index of each midpoint's cell
-    np.add.at(grid, (i, j), E_step)                                                                          # add each step's emission to its cell
+    pos = gc_positions(start, end, frac)                   # (n, 2) step midpoint positions [deg]
+    lat_c = np.arange(-90 + dlat / 2, 90, dlat)            # cell-centre latitudes [deg]
+    lon_c = np.arange(-180 + dlon / 2, 180, dlon)          # cell-centre longitudes [deg]
+    grid = np.zeros((lat_c.size, lon_c.size))              # empty emissions grid
+    i = np.floor((pos[:, 0] + 90) / dlat).astype(int)      # row index of each midpoint's cell
+    j = np.floor((pos[:, 1] + 180) / dlon).astype(int)     # column index of each midpoint's cell
+    np.add.at(grid, (i, j), E_step)                        # add each step's emission to its cell
     return lat_c, lon_c, grid
 
 # --------------------------------------
@@ -191,34 +183,28 @@ def grid_trajectory(start, end, frac, E_step, dlat=1.0, dlon=1.0):
 # --------------------------------------
 
 def NOx_EI_P3T3(P3_cr, T3_cr, P3_LTO, T3_LTO, EI_NOx_LTO, n=0.4, q_cr=0.0, q_gr=0.0063):
-    """Cruise NOx EI [g/kg] by the P3T3 method.
-    Ground EI and P3 are interpolated at the cruise T3, corrected for pressure (P3_cr/P3_gr)**n,
-    then for humidity exp(-19*(q_cr - q_gr)), as in basic BFFM2 (q_cr = 0: dry cruise air; q_gr: EEDB reference humidity).
-    P3 in any consistent units; T3 in K; LTO arrays in any order (sorted by T3 here)."""
-    order = np.argsort(T3_LTO)                         # np.interp needs increasing x
-    T3_gr = np.asarray(T3_LTO)[order]
-    P3_gr_pts = np.asarray(P3_LTO)[order]
-    EI_gr_pts = np.asarray(EI_NOx_LTO)[order]
+    """Return cruise NOx EI [g/kg] by the P3T3 method (IPCC 1999, Sec. 7.7.2.1). Ground EI and P3 are interpolated at the
+    cruise T3, then corrected for pressure (P3_cr/P3_gr)^n and humidity exp(-19(q_cr - q_gr)) as in BFFM2."""
+    order = np.argsort(T3_LTO)                                 # sorting LTO points by T3 (np.interp needs increasing x)
+    T3_gr = np.asarray(T3_LTO)[order]                          # ground T3 at each LTO point [K]
+    P3_gr_pts = np.asarray(P3_LTO)[order]                      # ground P3 at each LTO point [Pa]
+    EI_gr_pts = np.asarray(EI_NOx_LTO)[order]                  # certified LTO EI NOx [g/kg]
+    EI_gr = np.exp(np.interp(T3_cr, T3_gr, np.log(EI_gr_pts))) # ground EI at the same T3, log-linear interpolation [g/kg]
+    P3_gr = np.interp(T3_cr, T3_gr, P3_gr_pts)                 # ground P3 at the same T3 [Pa]
+    H_corr = np.exp(-19.0 * (q_cr - q_gr))                     # humidity correction: dry cruise air (q_cr = 0) vs EEDB reference q_gr [kg/kg]
 
-    EI_gr = np.exp(np.interp(T3_cr, T3_gr, np.log(EI_gr_pts)))   # ground EI at same T3 (log-linear)
-    P3_gr = np.interp(T3_cr, T3_gr, P3_gr_pts)                   # ground P3 at same T3
-
-    H_corr = np.exp(-19.0 * (q_cr - q_gr))                       # humidity correction as in BFFM2
-
-    return EI_gr * (np.asarray(P3_cr) / P3_gr)**n * H_corr
+    return EI_gr * (np.asarray(P3_cr) / P3_gr)**n * H_corr     # cruise EI NOx, n = 0.4 within the IPCC range 0.3-0.6 [g/kg]
 
 def calc_NOx_trajectory(thrust_step, fuel_step, Fn_CR, EI_CR):
-    """Cruise NOx along the PS trajectory using the pyCycle/P3T3 EI.
-    thrust_step: PS thrust per engine at each step [kN]; fuel_step: fuel burned in each step, both engines [kg];
-    Fn_CR, EI_CR: pyCycle cruise sweep thrusts [kN] and P3T3 EIs [g/kg].
-    Returns NOx per step [kg], total NOx [kg] and fuel-weighted mean EI [g/kg]."""
-    Fn_CR = np.asarray(Fn_CR); EI_CR = np.asarray(EI_CR)
-    order = np.argsort(Fn_CR)                                       # np.interp needs increasing x
-    EI_step = np.interp(thrust_step, Fn_CR[order], EI_CR[order])    # EI at each step's thrust [g/kg]
+    """Return NOx per step [kg], total NOx [kg] and fuel-weighted mean EI [g/kg] along the PS trajectory, using the
+    pyCycle/P3T3 EI at each step's thrust per engine [kN] and the fuel burned per step by both engines [kg]."""
+    Fn_CR = np.asarray(Fn_CR); EI_CR = np.asarray(EI_CR)           # pyCycle cruise sweep thrusts [kN] and P3T3 EIs [g/kg]
+    order = np.argsort(Fn_CR)                                      # sorting by thrust (np.interp needs increasing x)
+    EI_step = np.interp(thrust_step, Fn_CR[order], EI_CR[order])   # EI at each step's thrust [g/kg]
 
-    NOx_step = EI_step * np.asarray(fuel_step) / 1000.              # [kg]
-    NOx_total = np.sum(NOx_step)                                    # [kg]
-    EI_mean = NOx_total / np.sum(fuel_step) * 1000.                 # fuel-weighted mean EI [g/kg]
+    NOx_step = EI_step * np.asarray(fuel_step) / 1000.             # NOx emitted in each step, g -> kg [kg]
+    NOx_total = np.sum(NOx_step)                                   # total cruise NOx [kg]
+    EI_mean = NOx_total / np.sum(fuel_step) * 1000.                # fuel-weighted mean EI [g/kg]
     return NOx_step, NOx_total, EI_mean
 
 # ------------------
