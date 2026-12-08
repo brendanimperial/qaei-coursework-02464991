@@ -1,4 +1,4 @@
-name: contrails
+name: qaei
 channels:
   - conda-forge
 dependencies:

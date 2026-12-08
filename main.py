@@ -382,15 +382,20 @@ for key, label, m_end in [("table", "PS-table mass", mass_end_PS), ("card", "Dat
     traj_PS[key] = tr                                                                                          # storing the trajectory for this mass case
     print(f"PS cruise fuel ({label}):", fuel_PS[key], "kg")
 
-# ADVANCED: NOx emissions using pyCycle:
-# pyCycle engine model: run it if OpenMDAO/pyCycle are installed, otherwise load the committed results
+# ADVANCED: NOx emissions using pyCycle
+# pyCycle engine model: run it if OpenMDAO/pyCycle work, otherwise load the committed results
+pycycle_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pycycle_results.npz")   # saved results from my latest pyCycle run
 try:
     from pw1130g_pycycle import run_pw1130g
     res = run_pw1130g()                                                    # P3 [kPa], T3 [K], thrust [kN] at LTO and cruise points
-except ImportError:
-    with np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "pycycle_results.npz")) as d:
-        res = {k: d[k] for k in d.files}                                   # same results, saved from a pyCycle run
-    print("pyCycle not installed: loaded pycycle_results.npz")                                                                       # pyCycle PW1130G results: P3, T3 and net thrust at cruise and LTO points
+except ImportError:                                                        # pyCycle/OpenMDAO not installed
+    with np.load(pycycle_file) as d:
+        res = {k: d[k] for k in d.files}
+    print("pyCycle not installed: loaded pycycle_results.npz")
+except Exception as err:                                                   # pyCycle installed but failed (e.g. 4.4.0 with NumPy 2.x)
+    with np.load(pycycle_file) as d:
+        res = {k: d[k] for k in d.files}
+    print(f"pyCycle failed ({type(err).__name__}): loaded pycycle_results.npz")
 EI_cr = NOx_EI_P3T3(res['P3_CR'], res['T3_CR'], res['P3_LTO'], res['T3_LTO'], EI_NOx_LTO)         # P3T3 method: LTO EI NOx corrected to cruise combustor conditions [g/kg]
 
 NOx_step_PS, NOx_PS, EI_NOx_PS = {}, {}, {}                                                       # NOx per step [kg], total [kg] and mean EI [g/kg] for each mass case

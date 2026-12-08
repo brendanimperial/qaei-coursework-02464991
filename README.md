@@ -10,7 +10,7 @@ The SAF scenario (Part B) is printed to the terminal.
 
 ## Environment
     conda env create -f environment.yml
-    conda activate contrails
+    conda activate qaei
 
 if pyCycle/OpenMDAO fails due to version issues/numpy problems: main.py loads the saved engine results from my latest run `pycycle_results.npz`.
 pyCycle is installed from GitHub commit ee7e161, as the 4.4.0 PyPI release is incompatible with NumPy 2.x.
