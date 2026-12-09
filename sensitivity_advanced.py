@@ -1,15 +1,13 @@
 # sensitivity_advanced.py
 # QAEI coursework - ADVANCED method (Set 1): sensitivity / uncertainty cases for the report.
 # Not part of the spec outputs: run separately with  python sensitivity_advanced.py
-# Uses the cached pyCycle results (pycycle_cache.npz), so it runs in seconds.
-# Scenario constants below must match main.py.
+# Uses the cached pyCycle results (pycycle_results.npz).
 
 import numpy as np
 
 from qaei_missionandemissions_helpers import isa, cruise_mission, calc_mass_end, dms_to_deg
 from qaei_ADVANCEDmissionandemissions_helpers import (load_ps_params, ps_cruise_fuel, NOx_EI_P3T3,
                                                       calc_NOx_trajectory, nvPM_EI_MEEM)
-from pw1130g_pycycle import run_pw1130g_cached
 
 # ---------------- Scenario (as main.py) ----------------
 load_factor = 0.80
@@ -35,7 +33,7 @@ mass_end_PS = ps["OEM_i_kg"] + seats * 100.0 * load_factor              # main c
 mass_end_card = calc_mass_end(MTOW, fuel_capacity, seats, load_factor)  # data-card mass [kg]
 reserve_fuel = 2500.0                                                   # assumed descent + reserve fuel at end of cruise [kg]
 
-res = run_pw1130g_cached()                                              # pyCycle P3, T3, Wf (ICAO SLS points + cruise sweep)
+res = dict(np.load("pycycle_results.npz"))                              # saved pyCycle results (see main.py)
 EI_nvPM_mass, EI_nvPM_num = nvPM_EI_MEEM(np.array([EI_nvPM_mass_LTO, EI_nvPM_num_LTO]),
                                          mach_cruise, T_cruise, p_cruise, OPR)   # [mg/kg], [#/kg]
 
