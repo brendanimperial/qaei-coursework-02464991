@@ -1,6 +1,7 @@
 # sensitivity_advanced.py
 # QAEI coursework - ADVANCED method (Set 1): sensitivity / uncertainty cases for the report.
 # Not part of the spec outputs: run separately with  python sensitivity_advanced.py
+# Written with assistance from Claude (Anthropic), from pseudo-code by B. Frain; checked and verified by B. Frain.
 # Uses the cached pyCycle results (pycycle_results.npz).
 
 import numpy as np

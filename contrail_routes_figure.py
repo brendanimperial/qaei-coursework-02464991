@@ -1,5 +1,6 @@
 # contrail_routes_figure.py
 # QAEI coursework - report figure (Appendix): contrail energy forcing on the three pre-calculated routes.
+# Written with assistance from Claude (Anthropic), from pseudo-code by B. Frain; checked and verified by B. Frain.
 # Uses the pre-calculated QAEI_Contrails data only. Run with: python3 contrail_routes_figure.py path/to/data
 
 import os

@@ -392,7 +392,7 @@ except ImportError:                                                        # pyC
     with np.load(pycycle_file) as d:
         res = {k: d[k] for k in d.files}
     print("pyCycle not installed: loaded pycycle_results.npz")
-except Exception as err:                                                   # pyCycle installed but failed (e.g. 4.4.0 with NumPy 2.x)
+except Exception as err:                                                   # pyCycle installed but failed (e.g. 4.4.0 with NumPy 2.x!!!)
     with np.load(pycycle_file) as d:
         res = {k: d[k] for k in d.files}
     print(f"pyCycle failed ({type(err).__name__}): loaded pycycle_results.npz")
