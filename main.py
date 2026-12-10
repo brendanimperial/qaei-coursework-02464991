@@ -284,12 +284,12 @@ numerical_basic = [
     ("Ozone mortalities worldwide",                              morts_o3,                                   "deaths/yr"),
     ("PM2.5 mortalities worldwide",                              morts_pm,                                   "deaths/yr"),
     ("Climate impact, CO2",                                      CO2_yr / 1e3,                           "tCO2eq/yr"),
-    ("Climate impact, NOx (GWP100 = 34.7, Lee et al. 2020)",     NOx_CO2eq / 1e3,                        "tCO2eq/yr"),
+    ("Climate impact, NOx",                                      NOx_CO2eq / 1e3,                        "tCO2eq/yr"),
     ("Climate impact, CO2 + NOx",                                CO2eq_total / 1e3,                      "tCO2eq/yr"),
-    ("Climate impact, contrails (GWP100, Teoh et al. 2020)",     contrails["co2eq_annual_t"],            "tCO2eq/yr"),
-    ("Fraction of annual flights with net cooling contrail",     contrails["frac_cooling_pct"],          "%"),
-    ("Fraction of annual flights with net warming contrail",     contrails["frac_warming_pct"],          "%"),
-    ("Fraction of annual flights with no persistent contrail",   contrails["frac_none_pct"],             "%"),
+    ("Climate impact, contrails",                                contrails["co2eq_annual_t"],            "tCO2eq/yr"),
+    ("Fraction of flight distance producing no contrail",        contrails["frac_none_pct"],             "%"),
+    ("Fraction of flight distance producing net cooling contrail", contrails["frac_cooling_pct"],        "%"),
+    ("Fraction of flight distance producing net warming contrail", contrails["frac_warming_pct"],        "%"),
     ("Monetary value, climate: CO2",                             costs["CO2"],                                   "USD2024/yr"),
     ("Monetary value, climate: NOx",                             costs["NOx"],                                   "USD2024/yr"),
     ("Monetary value, climate: contrails",                       costs["contrails"],                                   "USD2024/yr"),
@@ -301,7 +301,8 @@ header_basic = (f"QAEI coursework - BASIC methods\n"
                 f"{airline} airline, {aircraft}, {n_engines} x {engine}, {origin}-{destination}, "
                 f"{flights_per_year} flights/yr (one round trip per day), cruise emissions only\n"
                 f"Contrails: pre-calculated CoCiP (LHR-BOS, 365 flights, 2019); return leg assumed equal to outbound\n"
-                f"Valuation: VSL {vsl/1e6:.2f} M USD2024 (US EPA, scaled with FRED data); SCC 226 USD2024/tCO2 (US EPA 2023)")
+                f"Contrail distance fractions: each flight's route distance is classified by the sign of its net EF (the data only gave one EF per flight)\n"
+                f"Valuation: VSL {vsl/1e6:.2f} M USD2024 (US EPA, scaled with FRED data) and SCC 226 USD2024/tCO2 as in the final tutorial.")
 write_numerical(os.path.join(results_basic, "numerical.dat"), numerical_basic, header_basic)
 print(f"\nSaved {os.path.join(results_basic, 'numerical.dat')}")
 
@@ -473,12 +474,12 @@ numerical_adv = [
     ("Ozone mortalities worldwide",                              morts_o3_adv,                           "deaths/yr"),
     ("PM2.5 mortalities worldwide",                              morts_pm_adv,                           "deaths/yr"),
     ("Climate impact, CO2",                                      CO2_yr_adv / 1e3,                       "tCO2eq/yr"),
-    ("Climate impact, NOx (GWP100 = 34.7, Lee et al. 2020)",     NOx_CO2eq_adv / 1e3,                    "tCO2eq/yr"),
+    ("Climate impact, NOx",                                      NOx_CO2eq_adv / 1e3,                    "tCO2eq/yr"),
     ("Climate impact, CO2 + NOx",                                CO2eq_total_adv / 1e3,                  "tCO2eq/yr"),
-    ("Climate impact, contrails (GWP100, Teoh et al. 2020)",     contrails["co2eq_annual_t"],            "tCO2eq/yr"),
-    ("Fraction of annual flights with net cooling contrail",     contrails["frac_cooling_pct"],          "%"),
-    ("Fraction of annual flights with net warming contrail",     contrails["frac_warming_pct"],          "%"),
-    ("Fraction of annual flights with no persistent contrail",   contrails["frac_none_pct"],             "%"),
+    ("Climate impact, contrails",                                contrails["co2eq_annual_t"],            "tCO2eq/yr"),
+    ("Fraction of flight distance producing no contrail",        contrails["frac_none_pct"],             "%"),
+    ("Fraction of flight distance producing net cooling contrail", contrails["frac_cooling_pct"],        "%"),
+    ("Fraction of flight distance producing net warming contrail", contrails["frac_warming_pct"],        "%"),
     ("Monetary value, climate: CO2",                             costs_adv["CO2"],                       "USD2024/yr"),
     ("Monetary value, climate: NOx",                             costs_adv["NOx"],                       "USD2024/yr"),
     ("Monetary value, climate: contrails",                       costs_adv["contrails"],                 "USD2024/yr"),
@@ -491,6 +492,7 @@ header_adv = (f"QAEI coursework - ADVANCED method (Set 1: Emissions)\n"
               f"{flights_per_year} flights/yr (one round trip per day), cruise emissions only\n"
               f"Fuel: Poll-Schumann (PS-table mass); NOx: pyCycle PW1130G + P3T3; nvPM: MEEM\n"
               f"Contrails: pre-calculated CoCiP (as basic)\n"
-              f"Valuation: VSL {vsl/1e6:.2f} M USD2024 (US EPA, scaled with FRED data); SCC 226 USD2024/tCO2 (US EPA 2023)")
+              f"Contrail distance fractions: each flight's route distance is classified by the sign of its net EF (the data only gave one EF per flight)\n"
+              f"Valuation: VSL {vsl/1e6:.2f} M USD2024 (US EPA, scaled with FRED data) and SCC 226 USD2024/tCO2 as in the final tutorial.")
 write_numerical(os.path.join(results_adv, "numerical.dat"), numerical_adv, header_adv)
 print(f"Saved {os.path.join(results_adv, 'numerical.dat')} and maps")
